@@ -244,31 +244,32 @@ const ding=()=>{const n=[523,587,659,784,880,1047];bell(n[Math.floor(Math.random
 /* ---------- 캐럴 (옛날부터 전해 오는 곡이라 저작권 걱정 없음) ---------- */
 /* 음표: 건반번호:박자 (69 = 라) */
 const SONGS=[
-  {name:'징글벨',bpm:160,shake:true,n:'76:1 76:1 76:2 76:1 76:1 76:2 76:1 79:1 72:1.5 74:.5 76:4 77:1 77:1 77:1.5 77:.5 77:1 76:1 76:1 76:.5 76:.5 76:1 74:1 74:1 76:1 74:2 79:2 76:1 76:1 76:2 76:1 76:1 76:2 76:1 79:1 72:1.5 74:.5 76:4 77:1 77:1 77:1.5 77:.5 77:1 76:1 76:1 76:.5 76:.5 79:1 79:1 77:1 74:1 72:4'},
-  {name:'위 위시 유 어 메리 크리스마스',bpm:138,n:'67:1 72:1 72:.5 74:.5 72:.5 71:.5 69:1 69:1 69:1 74:1 74:.5 76:.5 74:.5 72:.5 71:1 67:1 67:1 76:1 76:.5 77:.5 76:.5 74:.5 72:1 69:1 67:.5 67:.5 69:1 74:1 71:1 72:3'},
-  {name:'고요한 밤',bpm:150,n:'67:3 69:1 67:2 64:6 67:3 69:1 67:2 64:6 74:4 74:2 71:6 72:4 72:2 67:6 69:4 69:2 72:3 71:1 69:2 67:3 69:1 67:2 64:6 69:4 69:2 72:3 71:1 69:2 67:3 69:1 67:2 64:6 74:4 74:2 77:3 74:1 71:2 72:6 76:6 72:3 67:1 64:2 67:3 65:1 62:2 60:9'}];
+  {name:'징글벨',short:'징글벨',bpm:160,shake:true,n:'76:1 76:1 76:2 76:1 76:1 76:2 76:1 79:1 72:1.5 74:.5 76:4 77:1 77:1 77:1.5 77:.5 77:1 76:1 76:1 76:.5 76:.5 76:1 74:1 74:1 76:1 74:2 79:2 76:1 76:1 76:2 76:1 76:1 76:2 76:1 79:1 72:1.5 74:.5 76:4 77:1 77:1 77:1.5 77:.5 77:1 76:1 76:1 76:.5 76:.5 79:1 79:1 77:1 74:1 72:4'},
+  {name:'위 위시 유 어 메리 크리스마스',short:'위 위시 유',bpm:138,n:'67:1 72:1 72:.5 74:.5 72:.5 71:.5 69:1 69:1 69:1 74:1 74:.5 76:.5 74:.5 72:.5 71:1 67:1 67:1 76:1 76:.5 77:.5 76:.5 74:.5 72:1 69:1 67:.5 67:.5 69:1 74:1 71:1 72:3'},
+  {name:'고요한 밤',short:'고요한 밤',bpm:150,n:'67:3 69:1 67:2 64:6 67:3 69:1 67:2 64:6 74:4 74:2 71:6 72:4 72:2 67:6 69:4 69:2 72:3 71:1 69:2 67:3 69:1 67:2 64:6 69:4 69:2 72:3 71:1 69:2 67:3 69:1 67:2 64:6 74:4 74:2 77:3 74:1 71:2 72:6 76:6 72:3 67:1 64:2 67:3 65:1 62:2 60:9'}];
 SONGS.forEach(s=>{s.ev=s.n.split(' ').map(x=>x.split(':').map(Number));});
 const CAROL_MAX=30*60; // 30분 지나면 저절로 꺼짐
 let carol=null;
-function paintCarol(){const b=$('#bCarol');b.classList.toggle('hot',!!carol);b.textContent=carol?'🎵 캐럴 끄기':'🎵 캐럴';}
+function paintCarol(){const b=$('#bCarol');b.classList.toggle('hot',!!carol);b.textContent=carol?`🎵 ${SONGS[carol.s].short} ▶`:'🎵 캐럴';
+  b.title=!carol?'캐럴 틀기':carol.s<SONGS.length-1?'누르면 다음 곡':'누르면 캐럴 끄기';}
 function carolTick(){
   const c=carol;if(!c)return;const a=c.a,now=a.currentTime;
   if(now>c.end){stopCarol();toast('캐럴은 30분이 지나 저절로 꺼졌어요.');return;}
   if(c.next<now-.1)c.next=now+.05; // 다른 창에 가 있다 돌아오면 한꺼번에 울리지 않게
   while(c.next<now+.35){
     const song=SONGS[c.s],ev=song.ev[c.k];
-    if(!ev){c.s=(c.s+1)%SONGS.length;c.k=0;c.pos=0;c.next+=1.8;toast('🎵 '+SONGS[c.s].name,2500);continue;}
+    if(!ev){c.s=(c.s+1)%SONGS.length;c.k=0;c.pos=0;c.next+=1.8;paintCarol();toast('🎵 '+SONGS[c.s].name,2500);continue;}
     const spb=60/song.bpm,dur=ev[1]*spb,f=440*2**((ev[0]-69)/12);
     ring(a,c.g,f,c.next,Math.min(2.6,dur*1.5+.3),.085);
     ring(a,c.g,f/2,c.next,Math.min(2.6,dur*1.2+.2),.03);
     if(song.shake&&c.pos%1===0)hiss(a,c.g,c.next,.12,.05,7000);
     c.pos+=ev[1];c.next+=dur;c.k++;}
 }
-function startCarol(){
+function startCarol(s){
   const a=ac();if(!a){toast('소리가 꺼져 있어요. 🔇 를 눌러 소리를 먼저 켜 주세요.');return;}
   const g=a.createGain();g.gain.value=1;g.connect(a.destination);
-  carol={a,g,s:0,k:0,pos:0,next:a.currentTime+.15,end:a.currentTime+CAROL_MAX,timer:setInterval(carolTick,100)};
-  carolTick();paintCarol();toast('🎵 '+SONGS[0].name,2500);
+  carol={a,g,s,k:0,pos:0,next:a.currentTime+.35,end:a.currentTime+CAROL_MAX,timer:setInterval(carolTick,100)};
+  carolTick();paintCarol();toast(`🎵 ${SONGS[s].name}`+(s<SONGS.length-1?' — 한 번 더 누르면 다음 곡':' — 한 번 더 누르면 꺼져요'),2800);
 }
 function stopCarol(){
   if(!carol)return;const{a,g,timer}=carol;carol=null;clearInterval(timer);
@@ -757,7 +758,7 @@ const sndBtn=$('#bSnd');const paintSnd=()=>sndBtn.textContent=S.sound?'🔊':'�
 sndBtn.onclick=()=>{S.sound=!S.sound;saveS();paintSnd();if(S.sound)ding();else stopCarol();};
 const bgBtn=$('#bBg'),paintBg=()=>bgBtn.textContent='🎨 '+THEMES[S.bg].name.split(' ').slice(1).join(' ');paintBg();
 bgBtn.onclick=()=>{S.bg=BG_KEYS[(BG_KEYS.indexOf(S.bg)+1)%BG_KEYS.length];saveS();buildScene();paintBg();toast(THEMES[S.bg].name,1800);};
-$('#bCarol').onclick=()=>{if(carol)stopCarol();else startCarol();};
+$('#bCarol').onclick=()=>{if(!carol){startCarol(0);return;}const n=carol.s+1;stopCarol();if(n<SONGS.length)startCarol(n);};
 $('#bPhoto').onclick=()=>{
   const out=mk(cv.width,cv.height),g=out.getContext('2d');g.drawImage(cv,0,0);
   const d=new Date(),p2=n=>String(n).padStart(2,'0'),ds=`${d.getFullYear()}.${p2(d.getMonth()+1)}.${p2(d.getDate())}`;

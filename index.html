@@ -760,9 +760,11 @@ $('#bCarol').onclick=()=>{if(carol)stopCarol();else startCarol();};
 $('#bPhoto').onclick=()=>{
   const out=mk(cv.width,cv.height),g=out.getContext('2d');g.drawImage(cv,0,0);
   const d=new Date(),p2=n=>String(n).padStart(2,'0'),ds=`${d.getFullYear()}.${p2(d.getMonth()+1)}.${p2(d.getDate())}`;
-  const fs=Math.round(out.height*.03),txt=`${S.cls} · ${ds}`;
-  g.font=`800 ${fs}px ${FONT}`;g.textAlign='left';g.textBaseline='bottom';g.lineJoin='round';
-  g.lineWidth=fs*.3;g.strokeStyle='rgba(10,26,69,.75)';g.strokeText(txt,fs*.8,out.height-fs*.6);g.fillStyle='#fff';g.fillText(txt,fs*.8,out.height-fs*.6);
+  const fs=Math.round(out.height*.03),txt=`🎄 ${S.cls} · ${ds} 🎅`;
+  g.font=`800 ${fs}px ${FONT},"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji"`;g.textAlign='left';g.textBaseline='middle';
+  const tw=g.measureText(txt).width,px=fs*.7,bx=fs*.6,bh=fs*1.7,by=out.height-fs*.6-bh;
+  g.fillStyle='rgba(255,255,255,.92)';g.beginPath();if(g.roundRect)g.roundRect(bx,by,tw+px*2,bh,bh/2);else g.rect(bx,by,tw+px*2,bh);g.fill();
+  g.fillStyle='#b3122b';g.fillText(txt,bx+px,by+bh/2+fs*.05);
   const fl=$('#flash');fl.style.transition='none';fl.style.opacity='.9';void fl.offsetWidth;fl.style.transition='opacity .7s';fl.style.opacity='0';
   const a=ac();if(a){hiss(a,a.destination,a.currentTime,.06,.25,2500);hiss(a,a.destination,a.currentTime+.09,.08,.2,2500);}
   out.toBlob(b=>{if(!b){toast('사진을 만들지 못했어요.');return;}

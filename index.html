@@ -69,6 +69,7 @@ details input{font-size:16px!important;margin-top:6px}
 #toast.show{opacity:1}
 #busy{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:40;background:rgba(5,12,35,.5);color:#fff;font-size:26px;font-weight:800}
 #busy.show{display:flex}
+.ico{width:28px;height:28px;flex:none}
 #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:25}
 </style>
 </head>
@@ -79,7 +80,7 @@ details input{font-size:16px!important;margin-top:6px}
   <button class="btn" id="bTab"><span class="dot" id="tabDot"></span>📱 태블릿</button>
   <button class="btn hot" id="bInbox" style="display:none">📥 <span id="inboxN">0</span></button>
   <button class="btn" id="bCam">📷 찍기</button>
-  <button class="btn" id="bFile">🖼 사진</button>
+  <button class="btn" id="bFile"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="2.5" width="22" height="19" rx="2.5" fill="#c98a2b"/><rect x="2.4" y="3.9" width="19.2" height="16.2" rx="1.5" fill="#e8b04a"/><rect x="4" y="5.5" width="16" height="13" fill="#bfe3ff"/><circle cx="16" cy="9" r="1.9" fill="#ffd84d"/><path d="M4 18.5l5-6.2 3.6 4.1 2.6-2.6 4.8 4.7z" fill="#3f9a5a"/></svg>사진</button>
   <button class="btn" id="bMgr">👥 <span id="clsName"></span></button>
   <button class="btn" id="bBg" title="배경 바꾸기"></button>
   <button class="btn" id="bCarol" title="캐럴 틀기">🎵 캐럴</button>

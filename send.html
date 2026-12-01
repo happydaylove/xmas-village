@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>크리스마스 마을에 그림 보내기</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;font-family:"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;background:linear-gradient(#0a1a45,#24448a 60%,#86a6dc);color:#16325c}
+main{max-width:720px;margin:0 auto;padding:20px 16px 40px}
+h1{color:#fff;font-size:28px;text-align:center;margin:8px 0 4px}
+.room{color:#cfe0ff;text-align:center;font-size:17px;margin-bottom:16px}
+.card{background:#fff;border-radius:24px;padding:20px;box-shadow:0 14px 40px rgba(0,0,0,.3);display:flex;flex-direction:column;gap:12px}
+.btn{border:0;border-radius:18px;padding:16px 20px;font-size:22px;font-weight:800;font-family:inherit;cursor:pointer;background:#eef3fb;color:#16325c;display:flex;align-items:center;justify-content:center;gap:10px;min-height:64px;width:100%;touch-action:manipulation}
+.btn:active{transform:scale(.97)}
+.btn.green{background:#1f8a4c;color:#fff}
+.btn.red{background:#c62839;color:#fff}
+.btn:disabled{opacity:.5}
+.tip{font-size:17px;color:#6b7fa3;margin:0;line-height:1.5}
+canvas#pv{width:100%;height:auto;aspect-ratio:640/520;border-radius:16px}
+.lbl{font-size:19px;font-weight:800}
+.lbl small{display:block;font-size:15px;color:#6b7fa3;font-weight:500}
+input[type=text]{font-size:22px;padding:12px 14px;border:2px solid #c9d6ea;border-radius:14px;font-family:inherit;width:100%}
+input[type=range]{width:100%;height:40px;accent-color:#1f8a4c}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:2px solid #c9d6ea;background:#fff;border-radius:999px;padding:10px 16px;font-size:19px;font-weight:800;font-family:inherit;color:#16325c;cursor:pointer}
+.chip.on{background:#16325c;border-color:#16325c;color:#fff}
+.row{display:flex;gap:10px}
+.note{min-height:24px;font-size:17px;font-weight:700;color:#c62839;text-align:center}
+.done{text-align:center;font-size:26px;font-weight:900;color:#1f8a4c;margin:6px 0}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <h1>🎄 크리스마스 마을에 그림 보내기</h1>
+  <div class="room" id="roomLine"></div>
+
+  <!-- 교실 코드 -->
+  <div class="card hide" id="sCode">
+    <div class="lbl">교실 코드<small>전자칠판에 보이는 여섯 글자를 적어 주세요.</small></div>
+    <input type="text" id="codeIn" maxlength="6" autocapitalize="characters" autocomplete="off">
+    <button class="btn green" id="codeOk">확인</button>
+  </div>
+
+  <!-- 1. 찍기 -->
+  <div class="card hide" id="sPick">
+    <button class="btn green" id="bShot">📷 그림 찍기</button>
+    <button class="btn" id="bAlbum">🖼 앨범에서 고르기</button>
+    <p class="tip">· 그림 바깥은 하얗게 두어요.<br>· 종이가 화면에 꽉 차게, 그림자 없이 찍어요.</p>
+  </div>
+
+  <!-- 2. 확인 -->
+  <div class="card hide" id="sCheck">
+    <canvas id="pv" width="640" height="520"></canvas>
+    <div class="note" id="note"></div>
+    <div class="lbl">선 찾기<small>선이 끊기면 ▶ 오른쪽 · 얼룩이 남으면 ◀ 왼쪽</small></div>
+    <input type="range" id="sens" min="0" max="1" step="0.05" value="0.55">
+    <button class="btn" id="bRot">↻ 사진 돌리기</button>
+    <div class="lbl">내 이름</div>
+    <input type="text" id="name" maxlength="12" placeholder="이름 (안 써도 돼요)">
+    <div class="lbl">어떻게 움직일까요?</div>
+    <div class="chips" id="motion"></div>
+    <button class="btn green" id="bSend">🚀 마을로 보내기</button>
+    <button class="btn" id="bAgain">다시 찍기</button>
+  </div>
+
+  <!-- 3. 보냄 -->
+  <div class="card hide" id="sDone">
+    <div class="done">보냈어요! 🎉</div>
+    <p class="tip" style="text-align:center">전자칠판을 보세요. 내 그림이 마을에 나타나요!</p>
+    <button class="btn green" id="bMore">다른 그림 보내기</button>
+  </div>
+</main>
+<input type="file" id="fShot" accept="image/*" capture="environment" hidden>
+<input type="file" id="fAlbum" accept="image/*" hidden>
+
+<script src="cutout.js"></script>
+<script>
+(()=>{
+'use strict';
+const{extract,rotateCanvas,fileToCanvas,paintPreview,MOTIONS,NTFY,topicOf}=window.XV;
+const $=s=>document.querySelector(s);
+const show=id=>['#sCode','#sPick','#sCheck','#sDone'].forEach(s=>$(s).classList.toggle('hide',s!==id));
+const okCode=c=>/^[A-Z0-9]{6}$/.test(c);
+let room=(new URLSearchParams(location.search).get('r')||'').toUpperCase().trim();
+const P={src:null,rot:0,sens:.55,motion:'auto',cut:null};
+
+function start(){
+  if(!okCode(room)){show('#sCode');return;}
+  $('#roomLine').textContent=`교실 코드 ${room}`;show('#sPick');
+}
+$('#codeOk').onclick=()=>{const c=$('#codeIn').value.toUpperCase().trim();if(!okCode(c)){alert('여섯 글자 코드를 다시 확인해 주세요.');return;}room=c;start();};
+
+$('#bShot').onclick=()=>$('#fShot').click();
+$('#bAlbum').onclick=()=>$('#fAlbum').click();
+async function onFile(e){const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{P.src=await fileToCanvas(f);}catch(_){alert('이 사진은 열 수 없어요. 다시 찍어 주세요.');return;}
+  P.rot=0;P.sens=.55;$('#sens').value=P.sens;show('#sCheck');render();}
+$('#fShot').onchange=onFile;$('#fAlbum').onchange=onFile;
+
+function render(){
+  const res=extract(rotateCanvas(P.src,P.rot),P.sens,false);P.cut=res?res.cut:null;
+  paintPreview($('#pv'),P.cut);
+  $('#note').textContent=!res?'그림을 찾지 못했어요. ▶ 오른쪽으로 옮겨 보세요.':res.coverage>.8?'배경이 같이 남았어요. ◀ 왼쪽으로 옮기거나 다시 찍어 보세요.':'';
+  $('#bSend').disabled=!P.cut;
+}
+let t=0;$('#sens').addEventListener('input',e=>{P.sens=+e.target.value;clearTimeout(t);t=setTimeout(render,120);});
+$('#bRot').onclick=()=>{P.rot=(P.rot+1)%4;render();};
+$('#bAgain').onclick=()=>show('#sPick');
+$('#bMore').onclick=()=>show('#sPick');
+
+const mw=$('#motion');
+mw.innerHTML=[['auto','🎲 아무거나'],...Object.entries(MOTIONS)].map(([k,v])=>`<button class="chip" data-m="${k}">${v}</button>`).join('');
+const paint=()=>mw.querySelectorAll('.chip').forEach(b=>b.classList.toggle('on',b.dataset.m===P.motion));paint();
+mw.addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;P.motion=b.dataset.m;paint();});
+
+$('#bSend').onclick=async()=>{
+  if(!P.cut)return;const btn=$('#bSend');btn.disabled=true;btn.textContent='보내는 중…';
+  try{
+    const blob=await new Promise(r=>P.cut.toBlob(r,'image/png'));
+    const meta=JSON.stringify({n:$('#name').value.trim().slice(0,12),m:P.motion,v:1});
+    const res=await fetch(`${NTFY}/${topicOf(room)}?filename=drawing.png&message=${encodeURIComponent(meta)}`,{method:'PUT',body:blob});
+    if(res.status===429)throw new Error('잠시 뒤에 다시 보내 주세요. (한꺼번에 너무 많이 보냈어요)');
+    if(!res.ok)throw new Error('보내지 못했어요. 다시 눌러 주세요.');
+    show('#sDone');
+  }catch(e){alert(e.message&&/[가-힣]/.test(e.message)?e.message:'인터넷 연결을 확인하고 다시 눌러 주세요.');}
+  finally{btn.disabled=false;btn.textContent='🚀 마을로 보내기';}
+};
+start();
+})();
+</script>
+</body>
+</html>

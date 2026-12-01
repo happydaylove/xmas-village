@@ -314,46 +314,69 @@ function resize(){
 
 /* ---------- 캐릭터 ---------- */
 const chars=[],recs=new Map(),stickers=new Map(),parts=[];
-/* 다른 그림과 가장 멀리 떨어진 자리 고르기 (후보 12곳) */
-function spot(fly){
-  let best=null,bd=-1;
-  for(let k=0;k<12;k++){const x=rand(.2,.88),l=Math.random();let d=9;
-    for(const o of chars){if((o.motion==='fly')!==fly)continue;const dx=(o.x-x)*1.6,dl=(fly?(o.fy-.14)/.28:o.lane)-l;d=Math.min(d,dx*dx+dl*dl);}
-    if(d>bd){bd=d;best={x,l};}}
-  return best;
+/* 등장 방법: 하늘에서 떨어지기 · 낙하산 · 옆에서 달려오기 · 반짝 */
+function pickEnt(fly){const r=Math.random(),type=fly?(r<.5?'run':'pop'):(r<.35?'drop':r<.6?'para':r<.8?'run':'pop');
+  return{type,t:0,d:{drop:1.4,para:3.4,run:2.2,pop:.8}[type],started:false,from:0};}
+const bounceOut=p=>{const n=7.5625,d=2.75;if(p<1/d)return n*p*p;if(p<2/d)return n*(p-=1.5/d)*p+.75;if(p<2.5/d)return n*(p-=2.25/d)*p+.9375;return n*(p-=2.625/d)*p+.984375;};
+/* 땅 위 앞뒤 범위 (화면 높이 비율) · 그림이 많을수록 조금씩 작게 */
+const LANE_TOP=.72,LANE_SPAN=.23,footOf=c=>H*(LANE_TOP+c.lane*LANE_SPAN);
+const SLED_LANE=1; // 썰매는 맨 앞 길로만 지나감
+let crowdK=1,layoutVer=0,layoutDone=-1;
+const isGround=c=>c.motion==='walk'||c.motion==='hop'||c.motion==='dance';
+const isTrack=m=>m==='fly'||m==='sled';
+/* 걷기·깡충·춤: 저마다 자기 칸을 받아 그 안에서만 움직임 (줄은 지그재그로 엇갈림) */
+function layout(){
+  layoutDone=layoutVer;
+  const g=chars.filter(isGround).sort((a,b)=>a.x-b.x),n=g.length;if(!n)return;
+  const R=n<=6?1:n<=14?2:3,lanes=R===1?[.45]:R===2?[.25,.8]:[0,.42,.84],off=[.5,.25,.75],cols=Math.ceil(n/R),sw=.88/cols,slots=[];
+  for(let col=0;col<cols;col++)for(let r=0;r<R;r++)if(slots.length<n)slots.push({x:.06+(col+off[r])*sw,lane:lanes[r],sw});
+  slots.sort((a,b)=>a.x-b.x);
+  g.forEach((c,i)=>{const fresh=!c.slot;c.slot=slots[i];if(fresh){c.x=c.slot.x;c.lane=c.slot.lane;}});
 }
+/* 날기·썰매: 모두 같은 속도·같은 방향 → 서로 따라잡지 않음. 새로 오면 가장 넓은 틈에 */
+function gapX(m){
+  const xs=chars.filter(c=>c.motion===m).map(c=>((c.x%1)+1)%1).sort((a,b)=>a-b);
+  if(!xs.length)return rand(.2,.8);
+  let best=0,bx=0;
+  for(let i=0;i<xs.length;i++){const gap=i<xs.length-1?xs[i+1]-xs[i]:xs[0]+1-xs[i];if(gap>best){best=gap;bx=(xs[i]+gap/2)%1;}}
+  return bx;
+}
+function setMotion(c,m){c.motion=m;c.slot=null;if(isTrack(m)){c.dir=1;c.x=gapX(m);}if(m==='sled')c.lane=SLED_LANE;layoutVer++;}
 function addChar(rec,img,enter){
-  const fly=rec.motion==='fly',s=spot(fly);
-  const c={id:rec.id,name:rec.name||'',motion:rec.motion,img,ar:img.width/img.height,
-    x:s.x,lane:fly?Math.random():s.l,lt:0,ltT:rand(3,8),dir:Math.random()<.5?-1:1,sp:rand(.8,1.2),ph:rand(0,6.28),
-    fy:fly?.14+s.l*.28:rand(.14,.42),home:s.x,turnT:rand(5,12),enter:enter?0:1,jump:0,burst:enter,
+  const m=rec.motion;
+  const c={id:rec.id,name:rec.name||'',motion:m,img,ar:img.width/img.height,
+    x:isTrack(m)?gapX(m):rand(.2,.88),lane:m==='sled'?SLED_LANE:.5,dir:isTrack(m)?1:(Math.random()<.5?-1:1),sp:rand(.8,1.2),ph:rand(0,6.28),
+    fy:rand(.2,.44),turnT:rand(3,8),slot:null,ent:enter?pickEnt(m==='fly'):null,land:null,jump:0,
     bubble:enter?3.5:0,btext:enter?(rec.name?`${rec.name} 도착! ✨`:'새 친구 도착! ✨'):'',w:0,rect:null};
-  c.lt=c.lane;chars.push(c);return c;
+  chars.push(c);layoutVer++;
+  if(enter&&isGround(c))layout(); // 떨어질 자리 = 자기 칸
+  return c;
 }
-function burst(x,y,n,spread){const cols=['#ffd84d','#ff6b6b','#7dff7a','#6ad8ff','#ffffff','#ff9cf0'];
+function burst(x,y,n,spread,cols){cols=cols||['#ffd84d','#ff6b6b','#7dff7a','#6ad8ff','#ffffff','#ff9cf0'];
   for(let i=0;i<n&&parts.length<600;i++){const a=rand(0,6.28),v=rand(.3,1)*spread;
     parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-spread*.3,life:rand(.6,1.3),max:1.3,r:rand(2,5),c:cols[i%cols.length],g:1});}}
 function spray(x,y,dir){if(parts.length>=600)return;parts.push({x,y,vx:-dir*rand(.02,.08)*W,vy:-rand(.02,.08)*H,life:rand(.3,.6),max:.6,r:rand(1.5,3.5),c:'#ffffff',g:1});}
 function upd(c,dt){
-  c.enter=Math.min(1,c.enter+dt*1.3);if(c.jump>0)c.jump=Math.max(0,c.jump-dt*1.1);if(c.bubble>0)c.bubble-=dt;
-  const m=c.motion,half=c.w/W/2,spd={walk:.035,hop:.05,fly:.06,sled:.11,dance:0}[m]*c.sp;
-  if(m==='walk'||m==='hop'||m==='dance'){ // 앞뒤(화면 안쪽·앞쪽)로도 천천히 옮겨 다니기
-    c.ltT-=dt;if(c.ltT<=0){c.lt=clamp(c.lane+rand(-.45,.45),0,1);c.ltT=rand(4,9);}
-    c.lane+=(c.lt-c.lane)*Math.min(1,dt*.35);}
-  if(m==='walk'||m==='hop'){c.x+=c.dir*spd*dt;c.turnT-=dt;if(c.turnT<=0){c.dir*=-1;c.turnT=rand(6,14);}
-    if(c.x<half+.01){c.x=half+.01;c.dir=1;}if(c.x>1-half-.01){c.x=1-half-.01;c.dir=-1;}}
-  else if(m==='fly'||m==='sled'){c.x+=c.dir*spd*dt;let wrap=false;
-    if(c.dir>0&&c.x-half>1){c.x=-half;wrap=true;}if(c.dir<0&&c.x+half<0){c.x=1+half;wrap=true;}
-    if(wrap){if(m==='fly')c.fy=rand(.14,.42);else c.lane=c.lt=Math.random();}} // 화면을 한 바퀴 돌면 다른 높이로
-  else{c.turnT-=dt;if(c.turnT<=0){c.home=rand(.25,.88);c.turnT=rand(8,15);}c.x+=(c.home-c.x)*Math.min(1,dt*.4);}
+  if(c.ent){c.ent.t+=dt;if(c.ent.t<c.ent.d)return;c.land=c.ent.type;c.ent=null;} // 등장하는 동안은 제자리
+  if(c.jump>0)c.jump=Math.max(0,c.jump-dt*1.1);if(c.bubble>0)c.bubble-=dt;
+  const m=c.motion,half=c.w/W/2;
+  if(isTrack(m)){c.dir=1;c.x+=(m==='fly'?.06:.11)*dt;if(c.x-half>1){c.x=-half;if(m==='fly')c.fy=rand(.2,.44);}return;}
+  const s=c.slot;if(!s)return;
+  c.lane+=(s.lane-c.lane)*Math.min(1,dt*.8);
+  if(m==='dance'){c.x+=(s.x-c.x)*Math.min(1,dt*.8);return;}
+  // 자기 칸 안에서만 왔다 갔다 (칸 밖이면 칸으로 돌아감)
+  const spd=(m==='walk'?.035:.05)*c.sp,hw=Math.max(.01,s.sw/2-half*1.05),lo=s.x-hw,hi=s.x+hw;
+  if(c.x<lo-.005)c.dir=1;else if(c.x>hi+.005)c.dir=-1;
+  else{c.turnT-=dt;if(c.turnT<=0){c.dir*=-1;c.turnT=rand(3,8);}if(c.x<=lo&&c.dir<0)c.dir=1;if(c.x>=hi&&c.dir>0)c.dir=-1;}
+  c.x+=c.dir*spd*dt;
 }
 const backOut=t=>{const s=1.7;t-=1;return t*t*((s+1)*t+s)+1;};
 function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
 function drawChar(c,t){
   const ground=c.motion!=='fly',depth=ground?.78+c.lane*.32:.9;
-  let h=H*(ground?.17:.14)*depth*S.size,w=h*c.ar;const maxW=H*.32*depth*S.size;if(w>maxW){w=maxW;h=w/c.ar;}
-  c.w=w;
-  const x=c.x*W,foot=H*(.75+c.lane*.18),tt=t*c.sp+c.ph;let y=foot,rot=0,sx=1,sy=1;
+  const k=S.size*crowdK;let h=H*(ground?.17:.14)*depth*k,w=h*c.ar;const maxW=H*.32*depth*k;if(w>maxW){w=maxW;h=w/c.ar;}
+  c.w=w;c.h=h;
+  let x=c.x*W;const foot=footOf(c),tt=t*c.sp+c.ph;let y=foot,rot=0,sx=1,sy=1;
   switch(c.motion){
     case'walk':y=foot-Math.abs(Math.sin(tt*5))*h*.06;rot=Math.sin(tt*5)*.07;break;
     case'hop':{const p=(tt*1.4)%1,a=Math.sin(p*Math.PI);y=foot-a*H*.08;if(a<.12){sy=.9;sx=1.07;}rot=c.dir*.1*a;break;}
@@ -361,11 +384,25 @@ function drawChar(c,t){
     case'dance':y=foot-Math.abs(Math.sin(tt*4))*h*.08;rot=Math.sin(tt*4)*.2;sx=1+Math.sin(tt*8)*.04;break;
     case'fly':y=H*c.fy+Math.sin(tt*.9)*H*.035+h/2;rot=Math.cos(tt*.9)*.1;if(Math.random()<.15&&parts.length<600)parts.push({x:x-c.dir*w*.45,y:y-h*.4,vx:0,vy:H*.02,life:.8,max:.8,r:rand(1.5,3),c:'#fff6b0',g:0});break;
   }
-  const e=backOut(c.enter);
+  let e=1,chute=-1;
+  if(c.ent){const E=c.ent,p=Math.min(1,E.t/E.d),ty=ground?foot:y;
+    if(!E.started){E.started=true;E.from=c.x<.5?-w/2:W+w/2;if(E.type==='pop')burst(x,ty-h/2,30,H*.3);}
+    rot=0;sx=sy=1;
+    switch(E.type){
+      case'pop':e=backOut(p);y=ty;break;
+      case'drop':y=-h*.2+(ty+h*.2)*bounceOut(p);rot=(1-p)*Math.PI*1.5*c.dir;break;
+      case'para':{const q=1-(1-p)*(1-p);y=-h*.1+(ty+h*.1)*q;rot=Math.sin(t*2.5+c.ph)*.18*(1-p);chute=p;break;}
+      case'run':{const q=1-(1-p)*(1-p);x=E.from+(c.x*W-E.from)*q;y=ty-Math.abs(Math.sin(t*10))*h*.06;rot=Math.sin(t*10)*.08;break;}
+    }}
+  if(c.land){if(c.land==='drop'||c.land==='para')burst(x,ground?foot:y,30,H*.18,['#ffffff','#eaf2ff','#ffffff','#ffd84d']);c.land=null;}
   if(c.jump>0){const p=1-c.jump;y-=Math.sin(p*Math.PI)*H*.12;rot+=p*Math.PI*2;}
-  if(c.burst){c.burst=false;burst(x,y-h/2,40,H*.35);}
   if(ground){ctx.fillStyle='rgba(40,70,130,.16)';ctx.beginPath();ctx.ellipse(x,foot+2,w*.42,h*.07,0,0,7);ctx.fill();}
   ctx.save();ctx.translate(x,y-h/2);ctx.rotate(rot);ctx.scale(sx*e,sy*e);
+  if(chute>=0){const r=Math.max(w*.6,h*.45),cy=-h/2-h*.45;ctx.globalAlpha=chute>.85?(1-chute)/.15:1;
+    ctx.strokeStyle='rgba(60,60,90,.7)';ctx.lineWidth=1.5;ctx.beginPath();
+    ctx.moveTo(-r,cy);ctx.lineTo(-w*.2,-h*.42);ctx.moveTo(r,cy);ctx.lineTo(w*.2,-h*.42);ctx.moveTo(0,cy);ctx.lineTo(0,-h*.42);ctx.stroke();
+    for(let k=0;k<6;k++){ctx.fillStyle=k%2?'#ffffff':'#d7263d';ctx.beginPath();ctx.moveTo(0,cy);ctx.arc(0,cy,r,Math.PI+k*Math.PI/6,Math.PI+(k+1)*Math.PI/6);ctx.closePath();ctx.fill();}
+    ctx.globalAlpha=1;}
   ctx.drawImage(c.img,-w/2,-h/2,w,h);
   if(c.motion==='sled'){ctx.fillStyle='#c62828';rr(-w*.55,h*.38,w*1.1,h*.14,h*.05);ctx.fill();
     ctx.strokeStyle='#5b2d14';ctx.lineWidth=Math.max(2,h*.025);ctx.lineCap='round';ctx.beginPath();
@@ -373,7 +410,7 @@ function drawChar(c,t){
   ctx.restore();
   c.rect={x:x-w/2,y:y-h,w,h};
   const fs=Math.max(14,H*.022);
-  if(S.names&&c.name&&c.enter>.9){
+  if(S.names&&c.name&&!c.ent){
     const ly=ground?foot+h*.08:y+6;ctx.font=`700 ${fs}px ${FONT}`;const tw=ctx.measureText(c.name).width,pw=tw+fs*.9,ph=fs*1.45;
     ctx.fillStyle='rgba(255,255,255,.88)';rr(x-pw/2,ly,pw,ph,ph/2);ctx.fill();ctx.fillStyle='#16325c';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(c.name,x,ly+ph/2+1);}
   if(c.bubble>0){
@@ -410,6 +447,8 @@ function frame(ms){
   for(const f of snow){f.y+=f.v*dt*(f.front?1.6:1);f.x+=Math.sin(t*.8+f.p)*.0004;if(f.y>1.02){f.y=-.02;f.x=Math.random();}
     if(!f.front){ctx.globalAlpha=.75;ctx.beginPath();ctx.arc(f.x*W,f.y*H,f.r,0,7);ctx.fill();}}
   ctx.globalAlpha=1;
+  crowdK=clamp(1.12-chars.length*.014,.75,1);
+  if(layoutDone!==layoutVer)layout(); // 그림이 들어오거나 빠질 때만 칸 다시 나누기
   for(const c of chars)upd(c,dt);
   drawOrder=chars.filter(c=>c.motion==='fly').concat(chars.filter(c=>c.motion!=='fly').sort((a,b)=>a.lane-b.lane));
   for(const c of drawOrder)drawChar(c,t);
@@ -608,13 +647,13 @@ function renderMgr(){
 const findC=id=>chars.find(c=>c.id===id);
 $('#mitems').addEventListener('change',e=>{const it=e.target.closest('.item');if(!it)return;const c=findC(it.dataset.id),r=recs.get(it.dataset.id);if(!c||!r)return;
   if(e.target.classList.contains('nm'))c.name=r.name=e.target.value.trim().slice(0,12);
-  if(e.target.classList.contains('mo'))c.motion=r.motion=e.target.value;
+  if(e.target.classList.contains('mo')){r.motion=e.target.value;setMotion(c,r.motion);}
   DB.put(r);});
-function removeRec(id){const c=findC(id);if(c)chars.splice(chars.indexOf(c),1);recs.delete(id);stickers.delete(id);DB.del(id);}
+function removeRec(id){const c=findC(id);if(c)chars.splice(chars.indexOf(c),1);recs.delete(id);stickers.delete(id);DB.del(id);layoutVer++;}
 $('#mitems').addEventListener('click',e=>{const b=e.target.closest('.del');if(!b)return;const id=b.closest('.item').dataset.id,c=findC(id);
   if(!c||!confirm(`'${c.name||'이 그림'}'을(를) 마을에서 지울까요?`))return;removeRec(id);renderMgr();});
 $('#mclear').onclick=()=>{if(!chars.length)return;if(!confirm(`${S.cls} 그림 ${chars.length}개를 모두 지울까요? 되돌릴 수 없어요.`))return;
-  for(const c of chars){recs.delete(c.id);stickers.delete(c.id);DB.del(c.id);}chars.length=0;renderMgr();};
+  for(const c of chars){recs.delete(c.id);stickers.delete(c.id);DB.del(c.id);}chars.length=0;layoutVer++;renderMgr();};
 $('#mcls').onchange=e=>showClass(e.target.value);
 $('#maddCls').onclick=()=>{const n=(prompt('새 반 이름 (예: 2반)')||'').trim().slice(0,10);if(!n)return;
   if(!S.classes.includes(n)){S.classes.push(n);saveS();}showClass(n);};

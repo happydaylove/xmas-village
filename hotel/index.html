@@ -1,0 +1,1248 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta property="og:title" content="그랜드 시크릿 호텔 — 같이 방탈출 하자!">
+  <meta property="og:description" content="링크 누르고 별명만 넣으면 들어와요. 최대 4명이 단서를 나눠 찾아 함께 탈출!">
+  <title>그랜드 시크릿 호텔 - 친구들과 함께 방탈출</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="mqtt.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Sans+KR:wght@400;600;700;800&display=swap');
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #120b1c;
+      font-family: 'Noto Sans KR', sans-serif;
+      user-select: none; -webkit-user-select: none; touch-action: none;
+    }
+    .font-story { font-family: 'Gowun Batang', serif; }
+    #game-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    .gold-btn {
+      background: linear-gradient(135deg, #f5d78e 0%, #d4a64a 100%);
+      color: #241608;
+      box-shadow: 0 6px 20px rgba(212, 166, 74, 0.35);
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+    .gold-btn:active { transform: scale(0.96); filter: brightness(0.95); }
+    .joystick-zone {
+      position: fixed; bottom: 24px; left: 24px;
+      width: 124px; height: 124px; border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 2px solid rgba(245, 215, 142, 0.45);
+      backdrop-filter: blur(6px);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 30; touch-action: none;
+    }
+    .joystick-knob {
+      width: 50px; height: 50px; border-radius: 9999px;
+      background: linear-gradient(135deg, #f5d78e, #c99232);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+      pointer-events: none;
+    }
+  
+    #custom-screen { align-items: flex-start !important; overflow-y: auto; }
+    #custom-screen > div { margin: auto; }
+    @media (max-width: 767px) { #toast { top: 190px !important; } }
+    @media (max-height: 520px) { #toast { top: auto !important; bottom: 14px !important; } }
+    @media (max-width: 767px) { #custom-screen .overflow-y-auto { max-height: none !important; } #preview-wrap { height: 170px !important; } #custom-screen .relative { min-height: 0 !important; padding: 14px !important; } }
+    @media (max-height: 520px) and (min-width: 768px) { #custom-screen { padding: 8px !important; } #preview-wrap { height: 210px !important; } #custom-screen .relative { min-height: 0 !important; } #custom-screen .overflow-y-auto { max-height: calc(100vh - 16px) !important; padding: 14px !important; } }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- 1. 캐릭터 커스터마이징 화면 -->
+  <div id="custom-screen" class="fixed inset-0 z-40 flex items-center justify-center p-4 bg-[#120b1c]">
+    <div class="w-full max-w-4xl rounded-3xl overflow-hidden bg-[#1e1529] border border-amber-300/35 shadow-2xl grid grid-cols-1 md:grid-cols-2">
+      <!-- 좌측 3D 프리뷰 -->
+      <div class="relative flex flex-col items-center justify-center p-6 bg-gradient-to-b from-[#2a1d3a] to-[#171020] min-h-[280px] md:min-h-[420px]">
+        <div class="text-center mb-2">
+          <div class="text-[11px] font-bold tracking-[0.25em] text-amber-300">GRAND SECRET HOTEL</div>
+          <h1 class="text-2xl font-extrabold text-amber-100 mt-1">그랜드 시크릿 호텔</h1>
+        </div>
+        <div id="preview-wrap" class="w-full h-56 md:h-72 rounded-2xl overflow-hidden"></div>
+      </div>
+
+      <!-- 우측 꾸미기 옵션 -->
+      <div class="p-6 space-y-4 overflow-y-auto max-h-[85vh]">
+        <div>
+          <label class="block text-xs font-bold text-amber-200 mb-1.5">나의 아이디 (닉네임)</label>
+          <input id="inp-name" type="text" maxlength="10" value="달빛손님" class="w-full px-4 py-2.5 rounded-xl bg-black/40 border border-amber-300/40 text-white font-bold text-sm focus:outline-none focus:border-amber-300">
+        </div>
+        <div>
+          <div class="text-xs font-bold text-amber-200 mb-1.5">피부 색깔</div>
+          <div id="opt-skin" class="flex flex-wrap gap-2"></div>
+        </div>
+        <div>
+          <div class="text-xs font-bold text-amber-200 mb-1.5">헤어 스타일</div>
+          <div id="opt-hair" class="flex flex-wrap gap-2"></div>
+        </div>
+        <div>
+          <div class="text-xs font-bold text-amber-200 mb-1.5">머리 색상</div>
+          <div id="opt-hair-color" class="flex flex-wrap gap-2"></div>
+        </div>
+        <div>
+          <div class="text-xs font-bold text-amber-200 mb-1.5">꾸밀 장식품</div>
+          <div id="opt-acc" class="flex flex-wrap gap-2"></div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-amber-200 mb-1.5">친구 로비 코드 <span class="text-amber-100/60">(QR로 들어왔으면 그대로 · 처음 여는 사람은 비워 두기)</span></label>
+          <input id="inp-lobby" type="text" maxlength="8" autocomplete="off" placeholder="예: AB3K7" class="w-full px-4 py-2.5 rounded-xl bg-black/40 border border-amber-300/40 text-white font-bold text-sm tracking-widest uppercase focus:outline-none focus:border-amber-300" />
+        </div>
+        <button id="btn-enter-lobby" class="w-full gold-btn rounded-2xl py-3.5 font-extrabold text-sm mt-2">
+          🏨 호텔 로비로 입장하기
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. 상단 HUD -->
+  <div id="hud" class="fixed top-0 inset-x-0 z-30 hidden p-3 pointer-events-none flex items-start justify-between gap-2">
+    <div class="pointer-events-auto max-w-[62%] rounded-2xl bg-black/60 backdrop-blur-md border border-amber-300/35 px-3.5 py-2">
+      <div id="hud-zone" class="text-xs font-extrabold text-amber-300">그랜드 시크릿 호텔 로비</div>
+      <div id="hud-objectives" class="text-[11px] text-amber-50/90 mt-1 space-y-0.5 leading-snug"></div>
+      <div id="net-status" class="text-[11px] font-bold text-emerald-200 mt-1"></div>
+    </div>
+    <div class="pointer-events-auto flex flex-col items-end gap-1.5">
+      <div id="hud-timer" class="hidden px-3.5 py-1.5 rounded-full bg-black/70 border border-amber-300/50 text-amber-200 font-extrabold text-sm tracking-wider">03:00</div>
+      <div class="flex flex-wrap justify-end gap-1.5">
+        <button id="btn-lobby-invite" class="hidden px-3 py-1.5 rounded-full bg-amber-400/25 border border-amber-300/50 text-amber-200 text-xs font-bold hover:bg-amber-400/40">👥 친구 초대</button>
+        <button id="btn-hint" class="hidden px-3 py-1.5 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 text-xs font-bold">💡 힌트</button>
+        <button id="btn-exit-lobby" class="hidden px-3 py-1.5 rounded-full bg-white/10 border border-white/25 text-white text-xs font-bold">로비</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. 모바일 조이스틱 & 액션 버튼 -->
+  <div id="controls" class="hidden">
+    <div id="joystick-zone" class="joystick-zone">
+      <div id="joystick-knob" class="joystick-knob"></div>
+    </div>
+    <div class="fixed bottom-6 right-6 z-30 flex flex-col gap-2.5 items-end">
+      <button id="btn-flashlight" class="px-4 py-2.5 rounded-full bg-black/65 border border-amber-300/45 text-amber-200 text-xs font-extrabold shadow-lg active:scale-95">
+        🔦 손전등 (F)
+      </button>
+      <button id="btn-interact" class="px-5 py-3.5 rounded-full gold-btn text-sm font-extrabold">
+        ✋ 확인 (E)
+      </button>
+    </div>
+  </div>
+
+  <!-- 4. 토스트 메시지 -->
+  <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2 rounded-full bg-black/85 border border-amber-300/50 text-amber-100 text-xs font-bold shadow-2xl"></div>
+
+  <!-- 5. 대기실 모달 (엘리베이터) -->
+  <div id="room-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+    <div class="w-full max-w-md rounded-3xl bg-[#1e1529] border border-amber-300/50 p-5 shadow-2xl space-y-4">
+      <div class="flex items-start justify-between">
+        <div>
+          <span id="rm-badge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-400/20 text-amber-300">테마 1</span>
+          <h2 id="rm-title" class="text-xl font-extrabold text-white mt-1">마법사의 다락방</h2>
+          <p id="rm-desc" class="text-xs text-amber-100/75 mt-0.5"></p>
+        </div>
+        <button id="btn-close-room" class="text-amber-200/70 hover:text-white text-xl font-bold px-2">✕</button>
+      </div>
+      <div class="flex items-center justify-between bg-black/30 rounded-2xl px-4 py-2.5 border border-white/10">
+        <span class="text-xs font-bold text-amber-200">최대 인원 설정</span>
+        <div class="flex gap-1.5" id="rm-max-btns"></div>
+      </div>
+      <div class="flex flex-col items-center gap-2 bg-black/35 rounded-2xl p-3 border border-amber-300/25">
+        <div id="rm-qr" class="bg-white p-2 rounded-xl"></div>
+        <div id="rm-code" class="text-xs font-extrabold text-amber-300 tracking-wider">방 코드: ----</div>
+      </div>
+      <div class="flex gap-2">
+        <button id="btn-new-room-qr" class="flex-1 py-2.5 rounded-xl bg-amber-400/20 border border-amber-300/40 text-amber-200 text-xs font-bold">🔄 새 QR 만들기</button>
+        <button id="btn-copy-link" class="flex-1 py-2.5 rounded-xl bg-white/10 border border-white/25 text-white text-xs font-bold">🔗 초대 링크 복사</button>
+      </div>
+      <div id="rm-members" class="text-xs font-bold text-emerald-200 text-center"></div>
+      <button id="btn-start-game" class="w-full gold-btn py-2.5 rounded-xl text-xs font-extrabold">▶ 게임 시작</button>
+    </div>
+  </div>
+
+  <!-- 6. 호텔 로비 초대 모달 (QR · 링크) -->
+  <div id="lobby-invite-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+    <div class="w-full max-w-sm rounded-3xl bg-[#1e1529] border border-amber-300/50 p-5 shadow-2xl space-y-4">
+      <div class="flex items-start justify-between">
+        <div>
+          <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-400/20 text-amber-300">로비 함께 입장</span>
+          <h2 class="text-xl font-extrabold text-white mt-1">🏨 호텔 로비 초대</h2>
+        </div>
+        <button id="btn-close-lobby-invite" class="text-amber-200/70 hover:text-white text-xl font-bold px-2">✕</button>
+      </div>
+      <p class="text-xs text-amber-100/80 leading-relaxed">
+        친구들이 아래 QR 코드를 찍거나 초대 링크를 누르면 <b>같은 호텔 로비</b>로 바로 들어와요. 한 방에 최대 4명까지 함께 놀 수 있어요!
+      </p>
+      <div class="flex flex-col items-center gap-2 bg-black/35 rounded-2xl p-4 border border-amber-300/25">
+        <div id="lobby-qr" class="bg-white p-2.5 rounded-xl shadow-lg"></div>
+        <div id="lobby-code-text" class="text-xs font-extrabold text-amber-300 tracking-wider">로비 코드: ----</div>
+      </div>
+      <div class="hidden">
+        <label class="block text-[11px] font-bold text-amber-200/90">실제 접속 주소(URL) 입력 (배포 후 입력 시 핸드폰 QR 작동)</label>
+        <input id="inp-base-url" type="url" placeholder="예: https://my-hotel.netlify.app" class="w-full px-3 py-2 rounded-xl bg-black/40 border border-amber-300/35 text-white text-xs focus:outline-none focus:border-amber-300">
+      </div>
+      <div class="flex gap-2">
+        <button id="btn-new-lobby-qr" class="flex-1 py-2.5 rounded-xl bg-white/10 border border-white/25 text-white text-xs font-bold">
+          🔄 새 로비
+        </button>
+        <button id="btn-share-lobby" class="flex-1 gold-btn rounded-xl py-2.5 text-xs font-extrabold">💬 친구에게 보내기</button>
+        <button id="btn-copy-lobby-link" class="flex-1 gold-btn rounded-xl py-2.5 text-xs font-extrabold">
+          🔗 링크 복사
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7. 퍼즐 모달 -->
+  <div id="puzzle-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+    <div class="w-full max-w-md rounded-3xl bg-[#1e1529] border border-amber-300/50 p-5 shadow-2xl space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 id="pz-title" class="text-lg font-extrabold text-amber-200">퍼즐</h3>
+        <button id="btn-close-pz" class="text-amber-200/70 hover:text-white text-xl font-bold px-2">✕</button>
+      </div>
+      <div id="pz-body" class="space-y-3 text-sm text-amber-50"></div>
+    </div>
+  </div>
+
+  <!-- 8. 인트로 스토리 오버레이 -->
+  <div id="intro-overlay" class="fixed inset-0 z-50 hidden items-center justify-center p-8 bg-black text-center">
+    <div class="max-w-xl space-y-4">
+      <div id="intro-badge" class="text-xs font-bold tracking-[0.2em] text-amber-300"></div>
+      <h2 id="intro-title" class="text-3xl font-extrabold text-white font-story"></h2>
+      <p id="intro-text" class="text-base md:text-lg text-amber-100/90 leading-relaxed font-story"></p>
+    </div>
+  </div>
+
+  <!-- 9. 결과 모달 -->
+  <div id="result-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+    <div class="w-full max-w-sm rounded-3xl bg-[#1e1529] border border-amber-300/50 p-6 text-center space-y-4">
+      <div id="res-icon" class="text-5xl">🎉</div>
+      <h2 id="res-title" class="text-2xl font-extrabold text-amber-200">탈출 성공!</h2>
+      <p id="res-desc" class="text-xs text-amber-100/80"></p>
+      <button id="btn-res-lobby" class="w-full gold-btn rounded-xl py-3 text-sm font-extrabold">호텔 로비로 돌아가기</button>
+    </div>
+  </div>
+  <script>
+
+    // ===== 1. 데이터 및 상태 =====
+    const SKINS = ['#ffdfc4', '#f0c098', '#d99b6c', '#a86d42', '#6b4423'];
+    const HAIRS = [
+      { id: 'short', name: '단발' },
+      { id: 'long', name: '긴머리' },
+      { id: 'bob', name: '둥근컷' },
+      { id: 'spiky', name: '숏컷' },
+      { id: 'twin', name: '양갈래' }
+    ];
+    const HAIR_COLORS = ['#231a24', '#6b3f24', '#d4a64a', '#c94c6b', '#4b7bec', '#e2e8f0'];
+    const ACCS = [
+      { id: 'none', name: '없음' },
+      { id: 'wizard', name: '마법모자' },
+      { id: 'crown', name: '왕관' },
+      { id: 'cat', name: '고양이귀' },
+      { id: 'glasses', name: '안경' },
+      { id: 'ribbon', name: '리본' }
+    ];
+
+    const STAGES = [
+      { id: 1, title: '마법사의 다락방', timeSec: 180, color: 0x7c3aed, desc: '포션 수수께끼를 풀어 가마솥을 완성하세요.', intro: '당신은 마법 학교 첫 입학을 하게 되었습니다! 하지만 잠긴 다락방에 갇혀 버렸군요.', hint: '수수께끼: 하늘(파랑) → 불꽃(빨강) → 달빛(보라) → 황금(노랑)' },
+      { id: 2, title: '폐교의 빈 음악실', timeSec: 300, color: 0xef4444, desc: '어두운 복도를 지나 피아노 멜로디를 따라 치세요.', intro: '노을이 진 폐교 복도에서 낡은 피아노 소리가 들려옵니다...', hint: '피아노 미리듣기 버튼을 눌러 5음을 기억해 순서대로 눌러보세요!' },
+      { id: 3, title: '잊혀진 숲의 정령 신전', timeSec: 420, color: 0x10b981, desc: '연동되는 거울 기둥을 돌려 빛을 제단에 모으세요.', intro: '안개가 자욱한 숲속, 잃어버린 정령의 빛을 되찾아야 합니다.', hint: '초록빛이 되면 맞은 거예요. 1번 기둥을 돌리면 2번도 같이 돌아가니 1번부터 맞추세요!' },
+      { id: 4, title: '버려진 인형의 저택', timeSec: 480, color: 0x991b1b, desc: '손전등으로 단서를 찾아 괘종시계 시간을 맞추세요.', intro: '삐걱거리는 나무 바닥 위로 누군가의 시선이 느껴집니다...', hint: '괘종시계의 목표 시간은 03:45 입니다.' },
+      { id: 5, title: '심연의 연금술 연구소', timeSec: 600, color: 0xf97316, desc: '밸브 순서와 상징 코드를 입력해 코어를 안정화하세요.', intro: '붉은 비상등이 울리는 지하 연구소. 코어가 폭주하기 직전입니다!', hint: '밸브 순서: 1 → 3 → 2 → 4 / 상징 코드: ⭐🎵🍃🕰️' },
+      { id: 6, title: '달콤한 사탕 공방', timeSec: 300, color: 0xf472b6, desc: '아기자기한 공방의 색깔 조합을 찾아 문을 여세요.', intro: '달콤한 향기가 가득한 사탕 공방! 오늘의 비밀 레시피를 완성하세요.', hint: '딸기(핑크) → 민트 → 레몬(노랑) → 블루베리(하늘)' },
+      { id: 7, title: '방과 후 비밀 학교', timeSec: 360, color: 0x3b82f6, desc: '칠판의 산수 암호를 풀어 잠긴 교실 문을 여세요.', intro: '종이 울리고 아무도 없는 방과 후 교실에 남겨졌습니다.', hint: '칠판 암호의 정답은 472 입니다.' },
+      { id: 8, title: '자정의 비밀 미술관', timeSec: 420, color: 0xeab308, desc: '명화의 순서를 맞춰 황금 문을 여세요.', intro: '자정이 되면 미술관의 그림들이 속삭이기 시작합니다.', hint: '작품 감상 순서: 해바라기 → 별밤 → 진주 → 절규' }
+    ];
+
+    const PUBLIC_URL = 'https://happydaylove.github.io/xmas-village/hotel/';
+    const baseUrl = () => location.protocol.startsWith('http') && !location.hostname.includes('usercontent') ? location.href.split(/[?#]/)[0] : PUBLIC_URL;
+    const state = {
+      waiting: false, game: 0,
+      mode: 'custom',
+      player: { name: '달빛손님', skin: SKINS[0], hair: 'short', hairColor: HAIR_COLORS[0], acc: 'wizard' },
+      maxPlayers: 4,
+      selectedStage: null,
+      activeStage: null,
+      lobbyCode: '',
+      roomCode: '',
+      flashlight: false,
+      timeLeft: 0,
+      timerId: null,
+      pz: {}
+    };
+
+    // ===== 2. 효과음 (Web Audio) =====
+    let audioCtx = null;
+    function getAudio() {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    }
+    const sfx = {
+      note(freq, dur = 0.25) {
+        try {
+          const ctx = getAudio(), osc = ctx.createOscillator(), g = ctx.createGain();
+          osc.type = 'triangle'; osc.frequency.value = freq;
+          g.gain.setValueAtTime(0.14, ctx.currentTime);
+          g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+          osc.connect(g); g.connect(ctx.destination);
+          osc.start(); osc.stop(ctx.currentTime + dur);
+        } catch (e) {}
+      },
+      ok() { sfx.note(523.25, 0.15); setTimeout(() => sfx.note(659.25, 0.22), 110); },
+      err() { sfx.note(180, 0.25); }
+    };
+
+    function showToast(msg, icon = '✨') {
+      const el = document.getElementById('toast');
+      el.textContent = `${icon} ${msg}`;
+      el.classList.remove('hidden');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.add('hidden'), 3000);
+    }
+
+    function applyPenalty(sec = 15) {
+      state.timeLeft = Math.max(0, state.timeLeft - sec);
+      updateTimerUI();
+      sfx.err();
+      showToast(`오답 패널티! -${sec}초`, '⏱️');
+    }
+
+    // ===== 3. 3D 캐릭터 생성 =====
+    function buildCharacterMesh(cfg) {
+      const g = new THREE.Group();
+      const skinMat = new THREE.MeshStandardMaterial({ color: cfg.skin, roughness: 0.6 });
+      const hairMat = new THREE.MeshStandardMaterial({ color: cfg.hairColor, roughness: 0.55 });
+      const clothMat = new THREE.MeshStandardMaterial({ color: 0x3b2f4a, roughness: 0.6 });
+      const accentMat = new THREE.MeshStandardMaterial({ color: 0xe8c47c, roughness: 0.35, metalness: 0.4 });
+
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.40, 0.85, 16), clothMat);
+      torso.position.y = 0.92; torso.castShadow = true; g.add(torso);
+
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.055, 8, 18), accentMat);
+      collar.rotation.x = Math.PI / 2; collar.position.y = 1.33; g.add(collar);
+
+      // 팔 피벗
+      const leftArmPivot = new THREE.Group(); leftArmPivot.position.set(-0.42, 1.28, 0);
+      const lArm = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.58, 10), clothMat); lArm.position.y = -0.28; leftArmPivot.add(lArm);
+      const lHand = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 10), skinMat); lHand.position.y = -0.58; leftArmPivot.add(lHand);
+      g.add(leftArmPivot);
+
+      const rightArmPivot = new THREE.Group(); rightArmPivot.position.set(0.42, 1.28, 0);
+      const rArm = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.58, 10), clothMat); rArm.position.y = -0.28; rightArmPivot.add(rArm);
+      const rHand = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 10), skinMat); rHand.position.y = -0.58; rightArmPivot.add(rHand);
+      g.add(rightArmPivot);
+
+      // 다리 피벗
+      const legMat = new THREE.MeshStandardMaterial({ color: 0x241a2b, roughness: 0.7 });
+      const leftLegPivot = new THREE.Group(); leftLegPivot.position.set(-0.16, 0.54, 0);
+      const lLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.09, 0.52, 10), legMat); lLeg.position.y = -0.26; leftLegPivot.add(lLeg);
+      g.add(leftLegPivot);
+
+      const rightLegPivot = new THREE.Group(); rightLegPivot.position.set(0.16, 0.54, 0);
+      const rLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.09, 0.52, 10), legMat); rLeg.position.y = -0.26; rightLegPivot.add(rLeg);
+      g.add(rightLegPivot);
+
+      // 머리 & 눈
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.41, 20, 18), skinMat);
+      head.position.set(0, 1.72, 0); head.castShadow = true; g.add(head);
+
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1e1529 });
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), eyeMat);
+      eyeL.position.set(-0.14, 1.73, 0.38); g.add(eyeL);
+      const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), eyeMat);
+      eyeR.position.set(0.14, 1.73, 0.38); g.add(eyeR);
+
+      // 헤어 (5가지 스타일이 확실히 다르게 보이도록 구현)
+      const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.44, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.54), hairMat);
+      hairCap.position.set(0, 1.78, -0.02); g.add(hairCap);
+      if (cfg.hair === 'short') {
+        // 단발: 귀 양옆을 덮는 일자 옆머리 + 뒷머리
+        const lSide = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.42, 0.46), hairMat); lSide.position.set(-0.38, 1.62, -0.05); g.add(lSide);
+        const rSide = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.42, 0.46), hairMat); rSide.position.set(0.38, 1.62, -0.05); g.add(rSide);
+        const back = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.36, 0.22), hairMat); back.position.set(0, 1.62, -0.34); g.add(back);
+      } else if (cfg.hair === 'bob') {
+        // 둥근컷: 동글동글한 보브컷 볼륨 + 둥근 앞머리
+        const lBob = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 12), hairMat); lBob.position.set(-0.36, 1.66, -0.04); g.add(lBob);
+        const rBob = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 12), hairMat); rBob.position.set(0.36, 1.66, -0.04); g.add(rBob);
+        const bangs = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.42, 0.14, 16, 1, false, -Math.PI * 0.35, Math.PI * 0.7), hairMat);
+        bangs.position.set(0, 1.94, 0.04); g.add(bangs);
+      } else if (cfg.hair === 'long') {
+        // 긴머리: 허리까지 내려오는 풍성한 긴 생머리 + 옆머리
+        const back = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.92, 0.26), hairMat);
+        back.position.set(0, 1.38, -0.33); g.add(back);
+        const lStr = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.10, 0.65, 8), hairMat); lStr.position.set(-0.37, 1.48, 0.08); g.add(lStr);
+        const rStr = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.10, 0.65, 8), hairMat); rStr.position.set(0.37, 1.48, 0.08); g.add(rStr);
+      } else if (cfg.hair === 'twin') {
+        // 양갈래: 양옆 둥근 방울 + 아래로 내려오는 묶은 머리
+        const tL = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 10), hairMat); tL.position.set(-0.48, 1.78, -0.08); g.add(tL);
+        const tR = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 10), hairMat); tR.position.set(0.48, 1.78, -0.08); g.add(tR);
+        const pL = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.07, 0.56, 8), hairMat); pL.position.set(-0.52, 1.48, -0.08); pL.rotation.z = -0.18; g.add(pL);
+        const pR = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.07, 0.56, 8), hairMat); pR.position.set(0.52, 1.48, -0.08); pR.rotation.z = 0.18; g.add(pR);
+      } else if (cfg.hair === 'spiky') {
+        // 숏컷(스파이키): 위로 뾰족하게 뻗은 머리카락 5개
+        for (let i = -2; i <= 2; i++) {
+          const sp = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.30, 6), hairMat);
+          sp.position.set(i * 0.14, 2.20 - Math.abs(i) * 0.05, 0.04);
+          sp.rotation.z = -i * 0.25;
+          g.add(sp);
+        }
+      }
+
+      // 장식품 (머리 바깥쪽/위쪽)
+      if (cfg.acc === 'wizard') {
+        const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.05, 18), new THREE.MeshStandardMaterial({ color: 0x2d1b69 }));
+        brim.position.y = 2.16; g.add(brim);
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.75, 16), new THREE.MeshStandardMaterial({ color: 0x4c1d95 }));
+        cone.position.y = 2.54; g.add(cone);
+      } else if (cfg.acc === 'crown') {
+        const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.24, 0.22, 8), accentMat);
+        crown.position.y = 2.25; g.add(crown);
+      } else if (cfg.acc === 'cat') {
+        const eL = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.28, 4), hairMat); eL.position.set(-0.26, 2.22, 0.08); g.add(eL);
+        const eR = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.28, 4), hairMat); eR.position.set(0.26, 2.22, 0.08); g.add(eR);
+      } else if (cfg.acc === 'glasses') {
+        const glMat = new THREE.MeshBasicMaterial({ color: 0xf5d78e });
+        const gL = new THREE.Mesh(new THREE.TorusGeometry(0.10, 0.018, 6, 16), glMat); gL.position.set(-0.14, 1.73, 0.44); g.add(gL);
+        const gR = new THREE.Mesh(new THREE.TorusGeometry(0.10, 0.018, 6, 16), glMat); gR.position.set(0.14, 1.73, 0.44); g.add(gR);
+      } else if (cfg.acc === 'ribbon') {
+        const ribMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e });
+        const r1 = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.10), ribMat); r1.position.set(0, 2.18, 0.24); g.add(r1);
+      }
+
+      g.userData = { leftArmPivot, rightArmPivot, leftLegPivot, rightLegPivot };
+      return g;
+    }
+
+    // ===== 4. 커스터마이징 프리뷰 =====
+    let pvScene, pvCamera, pvRenderer, pvChar;
+    function initPreview() {
+      const wrap = document.getElementById('preview-wrap');
+      if (!wrap) return;
+      pvScene = new THREE.Scene();
+      pvScene.background = new THREE.Color(0x21172f);
+      const w = wrap.clientWidth || 320, h = wrap.clientHeight || 260;
+      pvCamera = new THREE.PerspectiveCamera(42, w / h, 0.1, 100);
+      pvCamera.position.set(0, 1.6, 4.2);
+      pvCamera.lookAt(0, 1.25, 0);
+      pvRenderer = new THREE.WebGLRenderer({ antialias: true });
+      pvRenderer.setSize(w, h);
+      wrap.innerHTML = '';
+      wrap.appendChild(pvRenderer.domElement);
+      pvScene.add(new THREE.AmbientLight(0xffffff, 0.85));
+      const dl = new THREE.DirectionalLight(0xffe8b6, 0.9); dl.position.set(3, 5, 4); pvScene.add(dl);
+      updatePreviewChar();
+    }
+    function updatePreviewChar() {
+      if (!pvScene) return;
+      if (pvChar) pvScene.remove(pvChar);
+      pvChar = buildCharacterMesh(state.player);
+      pvScene.add(pvChar);
+    }
+    function renderCustomUI() {
+      const skinBox = document.getElementById('opt-skin');
+      skinBox.innerHTML = '';
+      SKINS.forEach(c => {
+        const b = document.createElement('button');
+        b.className = `w-8 h-8 rounded-full border-2 ${state.player.skin === c ? 'border-amber-300 scale-110' : 'border-white/20'}`;
+        b.style.background = c;
+        b.onclick = () => { state.player.skin = c; renderCustomUI(); updatePreviewChar(); };
+        skinBox.appendChild(b);
+      });
+      const hairBox = document.getElementById('opt-hair');
+      hairBox.innerHTML = '';
+      HAIRS.forEach(h => {
+        const b = document.createElement('button');
+        b.className = `px-3 py-1.5 rounded-xl text-xs font-bold border ${state.player.hair === h.id ? 'bg-amber-300 text-black border-amber-300' : 'bg-white/10 text-white border-white/20'}`;
+        b.textContent = h.name;
+        b.onclick = () => { state.player.hair = h.id; renderCustomUI(); updatePreviewChar(); };
+        hairBox.appendChild(b);
+      });
+      const hcBox = document.getElementById('opt-hair-color');
+      hcBox.innerHTML = '';
+      HAIR_COLORS.forEach(c => {
+        const b = document.createElement('button');
+        b.className = `w-7 h-7 rounded-full border-2 ${state.player.hairColor === c ? 'border-amber-300 scale-110' : 'border-white/20'}`;
+        b.style.background = c;
+        b.onclick = () => { state.player.hairColor = c; renderCustomUI(); updatePreviewChar(); };
+        hcBox.appendChild(b);
+      });
+      const accBox = document.getElementById('opt-acc');
+      accBox.innerHTML = '';
+      ACCS.forEach(a => {
+        const b = document.createElement('button');
+        b.className = `px-3 py-1.5 rounded-xl text-xs font-bold border ${state.player.acc === a.id ? 'bg-amber-300 text-black border-amber-300' : 'bg-white/10 text-white border-white/20'}`;
+        b.textContent = a.name;
+        b.onclick = () => { state.player.acc = a.id; renderCustomUI(); updatePreviewChar(); };
+        accBox.appendChild(b);
+      });
+    }
+
+    // ===== 5. 메인 Three.js 씬 =====
+    const canvas = document.getElementById('game-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 150);
+
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
+    scene.add(ambientLight);
+    const mainDirLight = new THREE.DirectionalLight(0xffe8c2, 0.72);
+    mainDirLight.position.set(10, 18, 12);
+    scene.add(mainDirLight);
+    const flashlight = new THREE.SpotLight(0xfff4d6, 0, 22, Math.PI / 5, 0.5, 1.2);
+    scene.add(flashlight);
+    scene.add(flashlight.target);
+
+    const lobbyGroup = new THREE.Group();
+    const stageGroup = new THREE.Group();
+    scene.add(lobbyGroup);
+    scene.add(stageGroup);
+
+    let playerMesh = null;
+    let interactables = [];
+    let mirrorBeams = [];
+    let playerPos = new THREE.Vector3(0, 0, 6);
+    let camYaw = 0;
+    let walkPhase = 0;
+
+    function clearGroup(g) { while (g.children.length) g.remove(g.children[0]); }
+
+    function createSignTex(title, sub, bg = '#241830', fg = '#f5d78e') {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 192;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, 512, 192);
+      ctx.strokeStyle = fg; ctx.lineWidth = 8; ctx.strokeRect(8, 8, 496, 176);
+      ctx.fillStyle = fg; ctx.font = 'bold 40px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(title, 256, 86);
+      ctx.fillStyle = '#ffffff'; ctx.font = '26px sans-serif';
+      ctx.fillText(sub, 256, 138);
+      return new THREE.CanvasTexture(c);
+    }
+
+    function buildHotelLobby() {
+      clearGroup(lobbyGroup);
+      interactables = [];
+      // 대리석 바닥 & 붉은 벨벳 카펫
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(42, 20), new THREE.MeshStandardMaterial({ color: 0x2c2038, roughness: 0.45, metalness: 0.15 }));
+      floor.rotation.x = -Math.PI / 2; lobbyGroup.add(floor);
+      const carpet = new THREE.Mesh(new THREE.PlaneGeometry(36, 4.6), new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.85 }));
+      carpet.rotation.x = -Math.PI / 2; carpet.position.y = 0.01; lobbyGroup.add(carpet);
+
+      // 호텔 앞뒤 벽면
+      const wallMat = new THREE.MeshStandardMaterial({ color: 0x1d1429, roughness: 0.75 });
+      const backWall = new THREE.Mesh(new THREE.BoxGeometry(42, 7.5, 0.5), wallMat);
+      backWall.position.set(0, 3.75, -9.2); lobbyGroup.add(backWall);
+      const frontWall = new THREE.Mesh(new THREE.BoxGeometry(42, 7.5, 0.5), wallMat);
+      frontWall.position.set(0, 3.75, 9.2); lobbyGroup.add(frontWall);
+
+      // 샹들리에 + 로비 천장 포인트 라이트 (밝고 고급스러운 호텔 분위기)
+      const ch = new THREE.Mesh(new THREE.OctahedronGeometry(0.9), new THREE.MeshBasicMaterial({ color: 0xfde68a }));
+      ch.position.set(0, 5.5, 0); lobbyGroup.add(ch);
+      const lobbyLight = new THREE.PointLight(0xffe8b6, 1.1, 45);
+      lobbyLight.position.set(0, 5.2, 0);
+      lobbyGroup.add(lobbyLight);
+
+      // 8개 테마 엘리베이터 (앞줄 4대, 뒷줄 4대)
+      STAGES.forEach((st, idx) => {
+        const row = idx < 4 ? 0 : 1;
+        const col = idx % 4;
+        const x = -12 + col * 8;
+        const z = row === 0 ? -8.4 : 8.4;
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(3.2, 4.4, 0.7), new THREE.MeshStandardMaterial({ color: 0xd4a64a, metalness: 0.6, roughness: 0.3 }));
+        frame.position.set(x, 2.2, z); lobbyGroup.add(frame);
+        const door = new THREE.Mesh(new THREE.BoxGeometry(2.6, 3.8, 0.8), new THREE.MeshStandardMaterial({ color: st.color, roughness: 0.35 }));
+        door.position.set(x, 1.9, z); lobbyGroup.add(door);
+        const sign = new THREE.Mesh(
+          new THREE.PlaneGeometry(3.0, 1.1),
+          new THREE.MeshBasicMaterial({ map: createSignTex(`${st.id}. ${st.title}`, `${Math.round(st.timeSec / 60)}분 코스`) })
+        );
+        sign.position.set(x, 5.1, z + (row === 0 ? 0.5 : -0.5));
+        if (row === 1) sign.rotation.y = Math.PI;
+        lobbyGroup.add(sign);
+        interactables.push({ type: 'elevator', stage: st, pos: new THREE.Vector3(x, 1.5, z + (row === 0 ? 1.8 : -1.8)), label: st.title });
+      });
+    }
+
+    function addBaseRoom(w, d, floorColor, wallColor) {
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ color: floorColor, roughness: 0.75 }));
+      floor.rotation.x = -Math.PI / 2; stageGroup.add(floor);
+      const wm = new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.85 });
+      const b = new THREE.Mesh(new THREE.BoxGeometry(w, 6, 0.4), wm); b.position.set(0, 3, -d / 2); stageGroup.add(b);
+      const l = new THREE.Mesh(new THREE.BoxGeometry(0.4, 6, d), wm); l.position.set(-w / 2, 3, 0); stageGroup.add(l);
+      const r = new THREE.Mesh(new THREE.BoxGeometry(0.4, 6, d), wm); r.position.set(w / 2, 3, 0); stageGroup.add(r);
+      const f = new THREE.Mesh(new THREE.BoxGeometry(w, 6, 0.4), wm); f.position.set(0, 3, d / 2); stageGroup.add(f);
+    }
+
+    function addGarland(y, z, colors = [0xf472b6, 0xfde047, 0x67e8f9]) {
+      for (let i = -5; i <= 5; i++) {
+        const flag = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.5, 3), new THREE.MeshBasicMaterial({ color: colors[(i + 6) % colors.length] }));
+        flag.rotation.x = Math.PI;
+        flag.position.set(i * 1.1, y - Math.abs(i) * 0.04, z);
+        stageGroup.add(flag);
+      }
+    }
+
+    function addBear(x, z, color = 0xb45309) {
+      const g = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.9 });
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 12), mat); body.position.y = 0.38; g.add(body);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 12), mat); head.position.y = 0.86; g.add(head);
+      const eL = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), mat); eL.position.set(-0.2, 1.08, 0); g.add(eL);
+      const eR = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), mat); eR.position.set(0.2, 1.08, 0); g.add(eR);
+      g.position.set(x, 0, z); stageGroup.add(g);
+    }
+
+    function buildStageRoom(st) {
+      clearGroup(stageGroup);
+      interactables = [];
+      mirrorBeams = [];
+      state.pz = { solved: false, found: 0, mirrorAngles: [2, 1, 3, 2] };
+
+      const fc = st.id === 3 ? 0x1e3a2f : st.id === 6 ? 0x4c1d3d : 0x2b2435;
+      const wc = st.id === 6 ? 0x831843 : st.id === 3 ? 0x0f291e : 0x1f1926;
+      addBaseRoom(18, 20, fc, wc);
+
+      // 공통 출구 문 (벽 안쪽에 묻히지 않게 앞쪽으로 배치)
+      const exitDoor = new THREE.Mesh(new THREE.BoxGeometry(2.8, 3.8, 0.35), new THREE.MeshStandardMaterial({ color: 0xd4a64a, metalness: 0.4 }));
+      exitDoor.position.set(0, 1.9, -9.6); stageGroup.add(exitDoor);
+      interactables.push({ type: 'exit', pos: new THREE.Vector3(0, 1.5, -8.5), label: '탈출 문' });
+
+      // 테마별 멀티 룸 & 핵심 퍼즐 오브젝트
+      if (st.id === 3) {
+        // 정령 신전: 4개 연동 거울 기둥 + 실제 3D 레이저
+        const altar = new THREE.Mesh(new THREE.OctahedronGeometry(0.8), new THREE.MeshBasicMaterial({ color: 0x34d399 }));
+        altar.position.set(0, 1.4, -2); stageGroup.add(altar);
+        [[-4, 1], [4, 1], [-4, -5], [4, -5]].forEach(([x, z], i) => {
+          const pil = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 2.2, 8), new THREE.MeshStandardMaterial({ color: 0x475569 }));
+          pil.position.set(x, 1.1, z); stageGroup.add(pil);
+          const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 6.2, 8), new THREE.MeshBasicMaterial({ color: 0x34d399 }));
+          beam.rotation.z = Math.PI / 2; beam.position.set(x, 1.6, z);
+          stageGroup.add(beam);
+          mirrorBeams.push({ mesh: beam, x, z });
+          interactables.push({ type: 'mirror', idx: i, pos: new THREE.Vector3(x, 1.2, z), label: `${i + 1}번 거울 기둥` });
+        });
+        updateMirrorBeams();
+      } else {
+        // 나머지 테마: 중앙 퍼즐 오브젝트 + 테마 소품
+        if (st.id === 6) { addBear(-4.5, -2, 0xf9a8d4); addBear(4.5, -2, 0x93c5fd); addGarland(4.5, -3); }
+        if (st.id === 2 || st.id === 7) addGarland(4.6, -2, [0xfde047, 0x60a5fa, 0xf87171]);
+        if (st.id === 4) addBear(-3.5, -3, 0x78350f);
+
+        const ped = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.2, 1.6), new THREE.MeshStandardMaterial({ color: st.color }));
+        ped.position.set(0, 0.6, -2.5); stageGroup.add(ped);
+        const orb = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 16), new THREE.MeshBasicMaterial({ color: 0xfde68a }));
+        orb.position.set(0, 1.7, -2.5); stageGroup.add(orb);
+        buildClues(st);
+        interactables.push({ type: 'main_puzzle', pos: new THREE.Vector3(0, 1.2, -2.5), label: `${st.title} 퍼즐 장치` });
+      }
+    }
+
+    function updateMirrorBeams() { paintBeams(); }
+    function paintBeams() {
+      const angs = state.pz.mirrorAngles || [0, 0, 0, 0];
+      mirrorBeams.forEach((b, i) => {
+        b.mesh.rotation.set(0, 0, Math.PI / 2); b.mesh.rotation.order = 'YXZ'; b.mesh.rotation.y = (angs[i] % 4) * (Math.PI / 4);
+        b.mesh.material.color.setHex((angs[i] % 4) === 0 ? 0x10b981 : 0xfacc15);
+      });
+    }
+
+    function spawnPlayer() {
+      if (playerMesh) scene.remove(playerMesh);
+      playerMesh = buildCharacterMesh(state.player); playerMesh.add(nameTag(state.player.name));
+      playerPos.set((Math.random() - .5) * 5, 0, state.mode === 'lobby' ? 2.2 : 4);
+      camYaw = 0;
+      playerMesh.position.copy(playerPos);
+      scene.add(playerMesh);
+    }
+
+    function updateChecklist() {
+      if (state.mode === 'lobby') {
+        document.getElementById('hud-zone').textContent = `그랜드 시크릿 호텔 로비 (${state.lobbyCode || '----'})`;
+        document.getElementById('hud-objectives').innerHTML = '<div>• 8개의 테마 엘리베이터 중 하나를 선택하세요 (E)</div><div>• 오른쪽 위 버튼으로 친구를 초대하고, 같은 문을 고르면 한 방에 모여요!</div>';
+        return;
+      }
+      const st = state.activeStage;
+      document.getElementById('hud-zone').textContent = `${st.id}. ${st.title}`;
+      document.getElementById('hud-objectives').innerHTML = state.pz.solved
+        ? '<div class="text-emerald-300 font-bold">✅ 퍼즐 해결! 정면 황금 탈출 문으로 나가세요 (E)</div>'
+        : `<div>• ${st.desc}</div>${PUZZLES[st.id] ? `<div class="font-bold text-amber-200">• 📜 단서 쪽지 ${PUZZLES[st.id].clue.filter((_, i) => (state.pz.found >> i) & 1).length} / ${PUZZLES[st.id].clue.length} — 나눠서 찾고 가운데 장치로!</div>` : ''}<div>• 힌트가 필요하면 우측 상단 💡 버튼을 누르세요</div>`;
+    }
+
+    function updateTimerUI() {
+      const m = String(Math.floor(state.timeLeft / 60)).padStart(2, '0');
+      const s = String(state.timeLeft % 60).padStart(2, '0');
+      document.getElementById('hud-timer').textContent = `${m}:${s}`;
+    }
+
+    // ===== 6. 로비 / 방 / 초대 모달 =====
+    function enterLobby() {
+      clearInterval(state.timerId);
+      state.mode = 'lobby'; state.waiting = false; state.roomCode = '';
+      state.activeStage = null;
+      state.flashlight = false;
+      flashlight.intensity = 0;
+      if (!state.lobbyCode) {
+        const params = new URLSearchParams(location.search);
+        const q = (params.get('lobby') || '').toUpperCase();
+        state.lobbyCode = okCode(q) ? q : newCode();
+      }
+      scene.background = new THREE.Color(0x160f21);
+      scene.fog = null;
+      ambientLight.intensity = 0.85;
+      mainDirLight.intensity = 0.72;
+      stageGroup.visible = false;
+      lobbyGroup.visible = true;
+      buildHotelLobby();
+      spawnPlayer();
+      updateChecklist();
+      netJoin(); sendMe(true);
+      document.getElementById('hud').classList.remove('hidden');
+      document.getElementById('controls').classList.remove('hidden');
+      document.getElementById('hud-timer').classList.add('hidden');
+      document.getElementById('btn-lobby-invite').classList.remove('hidden');
+      document.getElementById('btn-hint').classList.add('hidden');
+      document.getElementById('btn-exit-lobby').classList.add('hidden');
+    }
+
+    function getLobbyInviteUrl() { return `${baseUrl()}?lobby=${state.lobbyCode}`; }
+    function getRoomInviteUrl() { return `${baseUrl()}?lobby=${state.lobbyCode}&stage=${state.selectedStage.id}&room=${state.roomCode}`; }
+
+    function openLobbyInviteModal() {
+      const qrBox = document.getElementById('lobby-qr');
+      qrBox.innerHTML = '';
+      if (typeof QRCode !== 'undefined') {
+        new QRCode(qrBox, { text: getLobbyInviteUrl(), width: 132, height: 132, colorDark: '#1e1529', colorLight: '#ffffff' });
+      }
+      document.getElementById('lobby-code-text').textContent = `로비 코드: ${state.lobbyCode}`;
+      const modal = document.getElementById('lobby-invite-modal');
+      modal.classList.remove('hidden'); modal.classList.add('flex');
+    }
+
+    function closeLobbyInviteModal() {
+      const modal = document.getElementById('lobby-invite-modal');
+      modal.classList.add('hidden'); modal.classList.remove('flex');
+    }
+
+    function openRoomModal(st, existingCode = null) {
+      state.selectedStage = st;
+      let code = (existingCode || '').toUpperCase();
+      if (!okCode(code)) { // 친구가 이미 연 같은 테마 방이 있으면 그 방으로
+        const open = [...rooms.values()].find(R => R.stage === st.id && (R.status === 'wait' || R.status === 'play') && membersOf(R.code).length > 0 && membersOf(R.code).length < R.max);
+        code = open ? open.code : newCode();
+      }
+      if (membersOf(code).length >= ((rooms.get(code) || {}).max || 4)) { const m = document.getElementById('room-modal'); m.classList.add('hidden'); m.classList.remove('flex'); return showToast('이 방은 꽉 찼어요! 다른 문을 골라 주세요.', '🚪'); }
+      state.roomCode = code; state.waiting = true;
+      const R0 = rooms.get(code) || makeRoom(st, code); state.maxPlayers = R0.max || state.maxPlayers;
+      if (R0.v === 0 && !existingCode) { R0.v = 0; pushRoom(R0); }
+      sendMe(true);
+      document.getElementById('rm-badge').textContent = `테마 ${st.id} · ${Math.round(st.timeSec / 60)}분`;
+      document.getElementById('rm-title').textContent = st.title;
+      document.getElementById('rm-desc').textContent = st.desc;
+      document.getElementById('rm-code').textContent = `방 코드: ${state.roomCode}`;
+
+      const mb = document.getElementById('rm-max-btns'); mb.innerHTML = '';
+      [1, 2, 3, 4].forEach(n => {
+        const b = document.createElement('button');
+        b.className = `w-8 h-8 rounded-lg text-xs font-extrabold ${state.maxPlayers === n ? 'bg-amber-300 text-black' : 'bg-white/10 text-white'}`;
+        b.textContent = `${n}명`;
+        b.onclick = () => { const R = myRoom(); if (R) { R.max = n; pushRoom(R); } openRoomModal(st, state.roomCode); };
+        mb.appendChild(b);
+      });
+
+      const qr = document.getElementById('rm-qr'); qr.innerHTML = '';
+      const url = getRoomInviteUrl();
+      if (typeof QRCode !== 'undefined') {
+        new QRCode(qr, { text: url, width: 120, height: 120, colorDark: '#1e1529', colorLight: '#ffffff' });
+      }
+      const modal = document.getElementById('room-modal');
+      modal.classList.remove('hidden'); modal.classList.add('flex');
+      updateNetUI();
+    }
+
+    function startStage(st) {
+      const code = state.roomCode, R = myRoom(); if (!R || state.starting) return;
+      state.starting = true; state.waiting = false; state.game = R.game;
+      document.getElementById('room-modal').classList.add('hidden');
+      document.getElementById('room-modal').classList.remove('flex');
+      const intro = document.getElementById('intro-overlay');
+      document.getElementById('intro-badge').textContent = `THEME ${st.id}`;
+      document.getElementById('intro-title').textContent = st.title;
+      document.getElementById('intro-text').textContent = st.intro;
+      intro.classList.remove('hidden'); intro.classList.add('flex');
+
+      setTimeout(() => {
+        state.starting = false;
+        intro.classList.add('hidden'); intro.classList.remove('flex');
+        state.mode = 'play';
+        state.activeStage = st;
+        lobbyGroup.visible = false;
+        stageGroup.visible = true;
+        buildStageRoom(st);
+        spawnPlayer();
+        updateChecklist();
+        document.getElementById('hud-timer').classList.remove('hidden');
+        document.getElementById('btn-lobby-invite').classList.add('hidden');
+        document.getElementById('btn-hint').classList.remove('hidden');
+        document.getElementById('btn-exit-lobby').classList.remove('hidden');
+        clearInterval(state.timerId);
+        state.timerId = setInterval(() => {
+          const R = myRoom(); if (!R) return;
+          state.timeLeft = Math.max(0, Math.round((R.end - Date.now()) / 1000));
+          updateTimerUI();
+          if (state.timeLeft <= 0 && R.status === 'play') { R.status = 'lose'; pushRoom(R); }
+        }, 500);
+        applyRoom(R); sendMe(true);
+      }, 2200);
+    }
+
+    function showResult(win, desc) {
+      clearInterval(state.timerId); closePuzzleModal();
+      document.getElementById('res-icon').textContent = win ? '🎉' : '⏳';
+      document.getElementById('res-title').textContent = win ? '탈출 성공!' : '탈출 실패';
+      document.getElementById('res-desc').textContent = desc;
+      const m = document.getElementById('result-modal');
+      m.classList.remove('hidden'); m.classList.add('flex');
+    }
+
+    // ===== 7. 상호작용 & 퍼즐 모달 =====
+    function getClosestInteractable() {
+      let best = null, minD = 3.2;
+      for (const it of interactables) {
+        const d = Math.hypot(playerPos.x - it.pos.x, playerPos.z - it.pos.z);
+        if (d < minD) { minD = d; best = it; }
+      }
+      return best;
+    }
+
+    function openPuzzleModal(title, html) {
+      document.getElementById('pz-title').textContent = title;
+      document.getElementById('pz-body').innerHTML = html;
+      const m = document.getElementById('puzzle-modal');
+      m.classList.remove('hidden'); m.classList.add('flex');
+    }
+    function closePuzzleModal() {
+      const m = document.getElementById('puzzle-modal');
+      m.classList.add('hidden'); m.classList.remove('flex');
+    }
+
+    function handleInteract() {
+      const t = getClosestInteractable();
+      if (!t) return showToast('주변에 상호작용할 물건이 없습니다.', 'ℹ️');
+      if (t.type === 'elevator') return openRoomModal(t.stage);
+      if (t.type === 'exit') {
+        if (!state.pz.solved) return showToast('아직 방의 퍼즐을 해결하지 못했습니다!', '🔒');
+        const R = myRoom(); if (R && R.status === 'play') { sfx.ok(); R.status = 'win'; pushRoom(R); }
+        return;
+      }
+      if (t.type === 'clue') {
+        const R = myRoom(), P = PUZZLES[state.activeStage.id]; if (!R) return;
+        if (!((R.found >> t.idx) & 1)) { R.found |= 1 << t.idx; pushRoom(R); }
+        sfx.note(660); return showToast(P.clue[t.idx], '📜');
+      }
+      if (t.type === 'mirror') {
+        const R = myRoom(); if (!R || R.solved || R.status !== 'play') return;
+        R.ang[t.idx] = (R.ang[t.idx] + 1) % 4;
+        if (t.idx === 0) R.ang[1] = (R.ang[1] + 1) % 4;
+        if (R.ang.every(v => v === 0)) R.solved = true;
+        sfx.note(440); pushRoom(R); return;
+      }
+      if (t.type === 'main_puzzle') openSequence(state.activeStage);
+    }
+
+    // ===== 8. 조이스틱 · 키보드 · 시점 회전 =====
+    const keys = {};
+    const joy = { active: false, x: 0, y: 0, cx: 0, cy: 0 };
+    const jZone = document.getElementById('joystick-zone');
+    const jKnob = document.getElementById('joystick-knob');
+
+    function startJoy(cx, cy) {
+      const r = jZone.getBoundingClientRect();
+      joy.active = true; joy.cx = r.left + r.width / 2; joy.cy = r.top + r.height / 2;
+      moveJoy(cx, cy);
+    }
+    function moveJoy(cx, cy) {
+      if (!joy.active) return;
+      const dx = cx - joy.cx, dy = cy - joy.cy;
+      const maxR = 40, dist = Math.hypot(dx, dy);
+      const scale = dist > maxR ? maxR / dist : 1;
+      const nx = dx * scale, ny = dy * scale;
+      jKnob.style.transform = `translate(${nx}px, ${ny}px)`;
+      joy.x = nx / maxR; joy.y = ny / maxR;
+    }
+    function endJoy() {
+      joy.active = false; joy.x = 0; joy.y = 0;
+      jKnob.style.transform = 'translate(0px, 0px)';
+    }
+    jZone.addEventListener('pointerdown', e => { e.preventDefault(); joy.pid = e.pointerId; startJoy(e.clientX, e.clientY); });
+    // 배경 드래그로 360도 시점 회전 (조이스틱과 동시에 가능)
+    let dragId = null, lastX = 0;
+    canvas.addEventListener('pointerdown', e => { dragId = e.pointerId; lastX = e.clientX; });
+    window.addEventListener('pointermove', e => {
+      if (joy.active && e.pointerId === joy.pid) moveJoy(e.clientX, e.clientY);
+      else if (e.pointerId === dragId) { camYaw -= (e.clientX - lastX) * 0.006; lastX = e.clientX; }
+    });
+    const pointerEnd = e => { if (e.pointerId === joy.pid) { endJoy(); joy.pid = null; } if (e.pointerId === dragId) dragId = null; };
+    window.addEventListener('pointerup', pointerEnd); window.addEventListener('pointercancel', pointerEnd);
+    window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; endJoy(); });
+
+    window.addEventListener('keydown', e => {
+      if (e.target.tagName === 'INPUT' || state.mode === 'custom' || state.starting) return;
+      keys[e.code] = true;
+      if (e.code === 'KeyE' && !e.repeat && !document.querySelector('#room-modal.flex,#puzzle-modal.flex,#result-modal.flex,#lobby-invite-modal.flex')) handleInteract();
+      if (e.code === 'KeyF') toggleFlashlight();
+    });
+    window.addEventListener('keyup', e => keys[e.code] = false);
+
+    function toggleFlashlight() {
+      state.flashlight = !state.flashlight;
+      flashlight.intensity = state.flashlight ? 2.4 : 0;
+      if (state.mode === 'play') ambientLight.intensity = state.flashlight ? 0.25 : 0.78;
+      showToast(state.flashlight ? '손전등 켜짐' : '손전등 꺼짐', '🔦');
+    }
+
+    // 버튼 연결
+    document.getElementById('btn-enter-lobby').onclick = () => {
+      state.player.name = document.getElementById('inp-name').value.trim() || '달빛손님';
+      document.getElementById('custom-screen').classList.add('hidden');
+      const params = new URLSearchParams(location.search);
+      const typed = document.getElementById('inp-lobby').value.trim().toUpperCase();
+      if (typed && !okCode(typed)) { document.getElementById('custom-screen').classList.remove('hidden'); return showToast('로비 코드는 영어·숫자 4~8글자예요.', '⚠️'); }
+      const qLobby = typed; if (qLobby) state.lobbyCode = qLobby;
+      enterLobby();
+      if (qLobby) showToast(`로비 [${state.lobbyCode}]에 함께 입장했습니다!`, '🏨'); else openLobbyInviteModal(); // 처음 연 사람에게는 초대 창부터
+      const qStage = parseInt(params.get('stage'), 10);
+      const qRoom = params.get('room');
+      if (qStage) {
+        const target = STAGES.find(s => s.id === qStage);
+        if (target) openRoomModal(target, qRoom);
+      }
+    };
+    document.getElementById('btn-lobby-invite').onclick = openLobbyInviteModal;
+    document.getElementById('btn-share-lobby').onclick = async () => {
+      if (navigator.share) { try { await navigator.share({ title: '그랜드 시크릿 호텔', text: '같이 방탈출 하자! 링크 누르고 별명만 넣으면 들어와져', url: getLobbyInviteUrl() }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+      document.getElementById('btn-copy-lobby-link').click();
+    };
+    document.getElementById('btn-close-lobby-invite').onclick = closeLobbyInviteModal;
+    document.getElementById('btn-new-lobby-qr').onclick = () => {
+      state.lobbyCode = newCode(); netJoin(); sendMe(true);
+      updateChecklist();
+      openLobbyInviteModal();
+      showToast(`새 로비 QR 코드 [${state.lobbyCode}]가 생성되었습니다!`, '🔄');
+    };
+    document.getElementById('btn-copy-lobby-link').onclick = () => {
+      const ta = document.createElement('textarea'); ta.value = getLobbyInviteUrl(); document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); showToast(`로비 [${state.lobbyCode}] 초대 링크 복사 완료!`, '🔗'); } catch (e) {}
+      document.body.removeChild(ta);
+    };
+    document.getElementById('btn-new-room-qr').onclick = () => {
+      if (!state.selectedStage) return;
+      openRoomModal(state.selectedStage, newCode());
+      showToast(`새 방 QR 코드 [${state.roomCode}]가 생성되었습니다!`, '🔄');
+    };
+    document.getElementById('btn-copy-link').onclick = () => {
+      const url = getRoomInviteUrl();
+      const ta = document.createElement('textarea'); ta.value = url; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); showToast('방 초대 링크 복사 완료!', '🔗'); } catch (e) {}
+      document.body.removeChild(ta);
+    };
+    document.getElementById('btn-close-room').onclick = () => { state.waiting = false; state.roomCode = ''; sendMe(true); document.getElementById('room-modal').classList.add('hidden'); document.getElementById('room-modal').classList.remove('flex'); };
+    document.getElementById('btn-start-game').onclick = () => {
+      const R = myRoom(); if (!R) return;
+      if (R.status !== 'play') { Object.assign(R, { status: 'play', end: Date.now() + (state.selectedStage.timeSec + 3) * 1000, found: 0, ang: [2, 1, 3, 2], solved: false, game: R.game + 1 }); pushRoom(R); }
+      else startStage(state.selectedStage);
+    };
+    document.getElementById('btn-close-pz').onclick = closePuzzleModal;
+    document.getElementById('btn-interact').onclick = handleInteract;
+    document.getElementById('btn-flashlight').onclick = toggleFlashlight;
+    document.getElementById('btn-hint').onclick = () => state.activeStage && showToast(PUZZLES[state.activeStage.id] ? '방 모서리에 떠 있는 노란 쪽지를 친구와 나눠 찾아보세요! 찾은 단서는 가운데 장치에 모여요.' : state.activeStage.hint, '💡');
+    document.getElementById('btn-exit-lobby').onclick = enterLobby;
+    document.getElementById('btn-res-lobby').onclick = () => {
+      document.getElementById('result-modal').classList.add('hidden');
+      document.getElementById('result-modal').classList.remove('flex');
+      enterLobby();
+    };
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // ===== 9. 애니메이션 루프 =====
+    function animate() {
+      requestAnimationFrame(animate);
+      if (state.mode === 'custom' && pvRenderer && pvScene && pvCamera) {
+        if (pvChar) pvChar.rotation.y += 0.015;
+        pvRenderer.render(pvScene, pvCamera);
+        return;
+      }
+      if (playerMesh) {
+        if (keys['ArrowLeft']) camYaw += 0.035;
+        if (keys['ArrowRight']) camYaw -= 0.035;
+        let mx = joy.x, mz = joy.y;
+        if (keys['KeyW'] || keys['ArrowUp']) mz -= 1;
+        if (keys['KeyS'] || keys['ArrowDown']) mz += 1;
+        if (keys['KeyA']) mx -= 1;
+        if (keys['KeyD']) mx += 1;
+        const moving = Math.hypot(mx, mz) > 0.05;
+        if (moving) {
+          const sin = Math.sin(camYaw), cos = Math.cos(camYaw);
+          const wx = mx * cos + mz * sin;
+          const wz = -mx * sin + mz * cos;
+          const maxX = state.mode === 'lobby' ? 18.5 : 8.2;
+          const maxZ = state.mode === 'lobby' ? 7.2 : 8.8;
+          playerPos.x = Math.max(-maxX, Math.min(maxX, playerPos.x + wx * 0.14));
+          playerPos.z = Math.max(-maxZ, Math.min(maxZ, playerPos.z + wz * 0.14));
+          playerMesh.rotation.y = Math.atan2(wx, wz);
+          walkPhase += 0.22;
+          const s = Math.sin(walkPhase) * 0.6;
+          playerMesh.userData.leftArmPivot.rotation.x = s;
+          playerMesh.userData.rightArmPivot.rotation.x = -s;
+          playerMesh.userData.leftLegPivot.rotation.x = -s;
+          playerMesh.userData.rightLegPivot.rotation.x = s;
+        } else {
+          playerMesh.userData.leftArmPivot.rotation.x *= 0.85;
+          playerMesh.userData.rightArmPivot.rotation.x *= 0.85;
+          playerMesh.userData.leftLegPivot.rotation.x *= 0.85;
+          playerMesh.userData.rightLegPivot.rotation.x *= 0.85;
+        }
+        playerMesh.position.copy(playerPos);
+        { // 카메라가 벽 밖으로 나가 화면을 가리지 않게
+          const lx = state.mode === 'lobby' ? 20 : 8.4, lz = state.mode === 'lobby' ? 7.8 : 9.4;
+          const cx = Math.max(-lx, Math.min(lx, playerPos.x + Math.sin(camYaw) * 5.8)), cz = Math.max(-lz, Math.min(lz, playerPos.z + Math.cos(camYaw) * 5.8));
+          const near = 1 - Math.min(1, Math.hypot(cx - playerPos.x, cz - playerPos.z) / 5.8);
+          camera.position.set(cx, playerPos.y + 3.4 + near * 1.8, cz);
+        }
+        camera.lookAt(playerPos.x, playerPos.y + 1.4, playerPos.z);
+        flashlight.position.set(playerPos.x, playerPos.y + 2.0, playerPos.z);
+        flashlight.target.position.set(playerPos.x - Math.sin(camYaw) * 6, playerPos.y + 1.0, playerPos.z - Math.cos(camYaw) * 6);
+      }
+      clueMeshes.forEach((m, i) => { m.rotation.y += .02; });
+      netTick();
+      renderer.render(scene, camera);
+    }
+
+    // ===== 10. 친구들과 함께하기 (실시간 연결) =====
+    // 공개 중계 서버 두 곳에 같이 보내서 한 곳이 막혀도 이어짐. 별명·모습·위치·게임 진행만 오감.
+    const NET_SERVERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+    const NET_ROOT = 'grand-secret-hotel-kr/v1/';
+    const MY_ID = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join('');
+    const peers = new Map();   // 친구 id → { name, cfg, x, z, r, place, room, seen, mesh }
+    const rooms = new Map();   // 방 코드 → 방 상태(모두가 똑같이 가짐)
+    const seenMsg = new Set();
+    const net = { clients: [], topic: '', seq: 0, lastSend: 0, lastKey: '' };
+    const num = (v, a, b) => Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : 0;
+    const okCode = c => typeof c === 'string' && /^[A-Z0-9]{4,8}$/.test(c);
+    const newCode = () => { const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; return Array.from(crypto.getRandomValues(new Uint8Array(5)), b => A[b % A.length]).join(''); };
+    const myRoom = () => rooms.get(state.roomCode) || null;
+    const myPlace = () => state.mode === 'play' ? 'R' + state.roomCode : 'L';
+
+    function netJoin() {
+      const topic = NET_ROOT + state.lobbyCode;
+      if (net.topic === topic) return;
+      if (net.topic) {
+        netSend({ k: 'bye' });
+        net.clients.forEach(c => { c.unsubscribe(net.topic); c.subscribe(topic); });
+        [...peers.keys()].forEach(dropPeer); rooms.clear();
+      }
+      net.topic = topic;
+      if (baseUrl() !== PUBLIC_URL || location.href.startsWith(PUBLIC_URL)) { try { history.replaceState(null, '', '?lobby=' + state.lobbyCode); } catch (e) {} } // 주소창만 복사해 보내도 같은 로비
+      if (!net.clients.length && typeof mqtt !== 'undefined') {
+        net.clients = NET_SERVERS.map(u => {
+          const c = mqtt.connect(u, { clientId: 'gsh_' + MY_ID + Math.random().toString(16).slice(2, 6), reconnectPeriod: 4000, connectTimeout: 8000, keepalive: 30 });
+          c.on('connect', () => { c.subscribe(net.topic); setTimeout(() => sendMe(true), 300); updateNetUI(); });
+          c.on('close', updateNetUI);
+          c.on('error', () => {});
+          c.on('message', (t, buf) => { if (t === net.topic && buf.length < 4000) { let m; try { m = JSON.parse(buf.toString()); } catch (e) { return; } onNet(m); } });
+          return c;
+        });
+      }
+      updateNetUI();
+    }
+    function netSend(o) {
+      if (!net.topic) return;
+      o.id = MY_ID; o.q = ++net.seq;
+      const s = JSON.stringify(o);
+      net.clients.forEach(c => { if (c.connected) c.publish(net.topic, s); });
+    }
+    function sendMe(force) {
+      if (state.mode === 'custom' || !playerMesh) return;
+      const now = performance.now(), r = playerMesh.rotation.y;
+      const key = [playerPos.x.toFixed(2), playerPos.z.toFixed(2), r.toFixed(1), myPlace(), state.roomCode, state.waiting].join();
+      if (!force && now - net.lastSend < (key === net.lastKey ? 1500 : 125)) return;
+      const beat = force || now - (net.lastBeat || 0) > 1500;
+      net.lastSend = now; net.lastKey = key;
+      const p = state.player, o = { k: 'me', x: +playerPos.x.toFixed(2), z: +playerPos.z.toFixed(2), r: +r.toFixed(2), p: myPlace() };
+      if (beat) { // 가끔만 이름·모습·방 상태까지 (늦게 들어온 친구용)
+        net.lastBeat = now;
+        o.n = p.name; o.c = [SKINS.indexOf(p.skin), HAIRS.findIndex(h => h.id === p.hair), HAIR_COLORS.indexOf(p.hairColor), ACCS.findIndex(a => a.id === p.acc)];
+        o.w = (state.waiting || state.mode === 'play') ? state.roomCode : '';
+        const R = o.w && myRoom(); if (R) o.R = packRoom(R);
+      }
+      netSend(o);
+    }
+    function onNet(m) {
+      if (!m || typeof m.id !== 'string' || !/^[0-9a-f]{12}$/.test(m.id) || m.id === MY_ID) return;
+      const mk = m.id + ':' + m.q; if (seenMsg.has(mk)) return; seenMsg.add(mk);
+      if (seenMsg.size > 3000) { let i = 0; for (const k of seenMsg) { seenMsg.delete(k); if (++i > 1500) break; } }
+      if (m.k === 'bye') return dropPeer(m.id);
+      if (m.k === 'room') return mergeRoom(m.R);
+      if (m.k !== 'me') return;
+      let f = peers.get(m.id);
+      if (!f) {
+        if (!Array.isArray(m.c) || peers.size >= 30) return; // 이름·모습이 온 뒤부터 보임
+        f = { x: num(m.x, -20, 20), z: num(m.z, -10, 10), room: '' }; peers.set(m.id, f); f.fresh = true;
+      }
+      if (f.q > m.q) return; f.q = m.q; // 두 서버에서 늦게 온 옛 위치는 무시
+      f.tx = num(m.x, -20, 20); f.tz = num(m.z, -10, 10); f.r = num(m.r, -7, 7); f.seen = performance.now();
+      if (f.place !== m.p) { f.x = f.tx; f.z = f.tz; f.place = String(m.p || 'L').slice(0, 10); }
+      if (Array.isArray(m.c)) {
+        const name = String(m.n || '손님').slice(0, 10), ck = m.c.join() + name;
+        if (f.ck !== ck) {
+          f.ck = ck; f.name = name;
+          if (f.mesh) scene.remove(f.mesh);
+          f.mesh = buildCharacterMesh({ skin: SKINS[m.c[0]] || SKINS[0], hair: (HAIRS[m.c[1]] || HAIRS[0]).id, hairColor: HAIR_COLORS[m.c[2]] || HAIR_COLORS[0], acc: (ACCS[m.c[3]] || ACCS[0]).id });
+          f.mesh.add(nameTag(name)); scene.add(f.mesh);
+        }
+        f.room = okCode(m.w) ? m.w : '';
+        if (m.R) mergeRoom(m.R);
+        if (f.fresh) { f.fresh = false; showToast(`${name} 님이 들어왔어요!`, '👋'); sendMe(true); }
+        updateNetUI();
+      }
+    }
+    function dropPeer(id) {
+      const f = peers.get(id); if (!f) return;
+      if (f.mesh) scene.remove(f.mesh);
+      peers.delete(id); if (f.name) showToast(`${f.name} 님이 나갔어요.`, '🚪'); updateNetUI();
+    }
+    function nameTag(name) {
+      const c = document.createElement('canvas'); c.width = 384; c.height = 88; const g = c.getContext('2d');
+      g.font = 'bold 46px "Noto Sans KR",sans-serif'; const w = Math.min(370, g.measureText(name).width + 44);
+      g.fillStyle = 'rgba(20,12,30,.78)'; g.beginPath(); if (g.roundRect) g.roundRect((384 - w) / 2, 8, w, 72, 34); else g.rect((384 - w) / 2, 8, w, 72); g.fill();
+      g.fillStyle = '#fde9b8'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(name, 192, 46, 340);
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false })); s.scale.set(1.7, .39, 1); s.position.y = 3.1; return s;
+    }
+    function swing(mesh, amt) { const u = mesh.userData; u.leftArmPivot.rotation.x = amt; u.rightArmPivot.rotation.x = -amt; u.leftLegPivot.rotation.x = -amt; u.rightLegPivot.rotation.x = amt; }
+    function netTick() { // 화면 그릴 때마다: 친구들 부드럽게 움직이기
+      const now = performance.now(), here = myPlace();
+      for (const [id, f] of peers) {
+        if (now - f.seen > 9000) { dropPeer(id); continue; }
+        if (!f.mesh) continue;
+        f.mesh.visible = f.place === here;
+        const dx = f.tx - f.x, dz = f.tz - f.z, far = Math.hypot(dx, dz);
+        f.x += dx * .16; f.z += dz * .16;
+        f.mesh.position.set(f.x, 0, f.z);
+        let dr = (f.r || 0) - f.mesh.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); f.mesh.rotation.y += dr * .2;
+        f.ph = (f.ph || 0) + .22; swing(f.mesh, far > .04 ? Math.sin(f.ph) * .6 : 0);
+      }
+      sendMe(false);
+    }
+
+    /* ---------- 방 상태: 고칠 때마다 번호(v)를 올려 모두에게 보냄 ---------- */
+    function packRoom(R) { return { c: R.code, s: R.stage, st: R.status, v: R.v, by: R.by, max: R.max, left: R.status === 'play' ? Math.max(0, Math.round((R.end - Date.now()) / 1000)) : 0, f: R.found, ang: R.ang, ok: R.solved ? 1 : 0, g: R.game }; }
+    function pushRoom(R) { R.v++; R.by = MY_ID; netSend({ k: 'room', R: packRoom(R) }); applyRoom(R); }
+    function makeRoom(st, code) { const R = { code, stage: st.id, status: 'wait', v: 0, by: '', max: state.maxPlayers, end: 0, found: 0, ang: [2, 1, 3, 2], solved: false, game: 0 }; rooms.set(code, R); return R; }
+    function mergeRoom(d) {
+      if (!d || !okCode(d.c) || !STAGES.some(s => s.id === d.s) || !['wait', 'play', 'win', 'lose'].includes(d.st) || !Number.isInteger(d.v)) return;
+      let R = rooms.get(d.c);
+      if (!R) { if (rooms.size > 40) return; R = { code: d.c, v: -1, by: '' }; rooms.set(d.c, R); }
+      const by = String(d.by || ''), g = d.g | 0, isNew = R.v < 0, same = !isNew && g === R.game;
+      if (!isNew && g < R.game) return; // 지난 판 소식
+      const newer = !same || d.v > R.v || (d.v === R.v && by > R.by);
+      // 같은 판이면 동시에 한 일도 잃지 않게 합침: 찾은 쪽지·풀림·끝남은 되돌아가지 않음
+      const RANK = { wait: 0, play: 1, lose: 2, win: 3 };
+      const found = ((d.f | 0) & 31) | (same ? R.found : 0), solved = !!d.ok || (same && R.solved);
+      const status = same && RANK[R.status] > RANK[d.st] ? R.status : d.st;
+      if (!newer && found === R.found && solved === R.solved && status === R.status) return;
+      Object.assign(R, { found, solved, status, by: newer ? by : R.by });
+      if (newer) Object.assign(R, { stage: d.s, v: d.v, max: num(d.max, 1, 4) || 4, end: Date.now() + num(d.left, 0, 3600) * 1000, ang: [0, 1, 2, 3].map(i => ((d.ang || [])[i] | 0) & 3), game: g });
+      if (isNew && state.mode === 'lobby' && !state.waiting && R.status === 'wait') showToast(`친구가 «${STAGES.find(s => s.id === R.stage).title}» 방을 열었어요!`, '🚪');
+      applyRoom(R);
+    }
+    const membersOf = code => [...peers.values()].filter(f => f.room === code).map(f => f.name);
+    function applyRoom(R) {
+      updateNetUI();
+      if (R.code !== state.roomCode) return;
+      if (state.mode === 'lobby' && state.waiting && R.status === 'play') return startStage(STAGES.find(s => s.id === R.stage));
+      if (state.mode !== 'play' || state.game !== R.game) return;
+      const before = state.pz.found | 0, wasSolved = state.pz.solved;
+      state.pz.found = R.found; state.pz.solved = R.solved; state.pz.mirrorAngles = R.ang.slice();
+      if (R.found !== before) { paintClues(); if (R.by !== MY_ID) showToast('친구가 단서를 찾았어요!', '📜'); renderPuzzleClues(); }
+      if (R.stage === 3) paintBeams();
+      if (R.solved && !wasSolved) { closePuzzleModal(); sfx.ok(); showToast('퍼즐을 풀었어요! 황금 문으로 가세요!', '🎉'); }
+      state.timeLeft = Math.max(0, Math.round((R.end - Date.now()) / 1000)); updateTimerUI(); updateChecklist();
+      if (R.status === 'win') showResult(true, `${STAGES.find(s => s.id === R.stage).title}에서 다 함께 탈출했어요!`);
+      if (R.status === 'lose') showResult(false, '제한 시간이 끝났어요. 다시 도전해 봐요!');
+    }
+    function updateNetUI() {
+      const on = net.clients.some(c => c.connected), el = document.getElementById('net-status');
+      const names = [...peers.values()].filter(f => f.name && f.place === myPlace()).map(f => f.name);
+      el.textContent = !on ? '🟠 연결하는 중…' : names.length ? `🟢 함께 있는 친구: ${names.join(', ')}` : '🟢 연결됨 · 친구를 기다려요';
+      const mem = document.getElementById('rm-members');
+      if (state.waiting) {
+        const R = myRoom(), l = membersOf(state.roomCode), play = R && R.status === 'play';
+        mem.textContent = `모인 사람 ${l.length + 1}명: ${[state.player.name + '(나)', ...l].join(', ')}`;
+        document.getElementById('btn-start-game').textContent = play ? '▶ 하고 있는 게임에 들어가기' : `▶ 다 같이 시작 (${l.length + 1}명)`;
+      }
+    }
+
+    /* ---------- 단서 쪽지와 퍼즐 (단서를 나눠 찾고 순서대로 누르기) ---------- */
+    const PUZZLES = {
+      1: { ask: '가마솥에 넣을 포션 순서는?', key: ['파랑', '빨강', '보라', '노랑'], extra: ['초록'], clue: ['처음엔 하늘빛 포션', '두 번째는 불꽃빛 포션', '세 번째는 달밤의 보랏빛', '마지막은 황금빛'] },
+      2: { ask: '피아노를 순서대로 눌러 보세요', key: ['도', '미', '솔', '라', '시'], extra: ['레', '파'], clue: ['첫 음은 «도»', '둘째 음은 «미»', '셋째 음은 «솔»', '넷째 음은 «라»', '끝 음은 «시»'], tone: { 도: 262, 레: 294, 미: 330, 파: 349, 솔: 392, 라: 440, 시: 494 } },
+      4: { ask: '괘종시계가 멈춘 시각은? (네 자리)', key: ['0', '3', '4', '5'], extra: ['1', '2', '7'], clue: ['첫 자리는 0', '시침은 3을 가리켜요', '분의 앞자리는 4', '분의 뒷자리는 5'] },
+      5: { ask: '밸브를 잠글 순서는?', key: ['1번', '3번', '2번', '4번'], extra: ['5번'], clue: ['가장 먼저 1번 밸브', '두 번째는 3번 밸브', '세 번째는 2번 밸브', '마지막은 4번 밸브'] },
+      6: { ask: '사탕에 넣을 재료 순서는?', key: ['딸기', '민트', '레몬', '블루베리'], extra: ['초코'], clue: ['첫 맛은 분홍 딸기', '두 번째는 시원한 민트', '세 번째는 새콤한 레몬', '마지막은 하늘빛 블루베리'] },
+      7: { ask: '교실 문의 세 자리 암호는?', key: ['4', '7', '2'], extra: ['1', '5', '9'], clue: ['첫 자리: 2 + 2', '둘째 자리: 10 - 3', '셋째 자리: 8 ÷ 4'] },
+      8: { ask: '그림을 감상할 순서는?', key: ['해바라기', '별밤', '진주', '절규'], extra: ['모나리자'], clue: ['처음엔 노란 꽃 그림', '두 번째는 별이 빛나는 밤', '세 번째는 진주 귀걸이', '마지막은 소리치는 사람'] }
+    };
+    const CLUE_POS = [[-6.8, -6.5], [6.8, -6.5], [-6.8, 3.5], [6.8, 3.5], [-6.8, -1.5]];
+    let clueMeshes = [];
+    function buildClues(st) {
+      clueMeshes = []; const P = PUZZLES[st.id]; if (!P) return;
+      P.clue.forEach((t, i) => {
+        const [x, z] = CLUE_POS[i], m = new THREE.Mesh(new THREE.BoxGeometry(.75, .95, .06), new THREE.MeshBasicMaterial({ color: 0xfff3c4 }));
+        m.position.set(x, 1.3, z); stageGroup.add(m); clueMeshes.push(m);
+        interactables.push({ type: 'clue', idx: i, pos: new THREE.Vector3(x, 1.2, z), label: '단서 쪽지' });
+      });
+      paintClues();
+    }
+    function paintClues() { clueMeshes.forEach((m, i) => m.material.color.setHex((state.pz.found >> i) & 1 ? 0x34d399 : 0xfff3c4)); }
+    function renderPuzzleClues() {
+      const el = document.getElementById('pz-clues'), P = state.activeStage && PUZZLES[state.activeStage.id]; if (!el || !P) return;
+      el.innerHTML = P.clue.map((c, i) => `<div>${(state.pz.found >> i) & 1 ? '📜 ' + c : '❔ 아직 못 찾은 쪽지'}</div>`).join('');
+    }
+    function openSequence(st) {
+      const P = PUZZLES[st.id], opts = [...P.key, ...P.extra].sort((a, b) => a.localeCompare(b, 'ko')); let pick = [];
+      openPuzzleModal(P.ask, `<div id="pz-clues" class="text-sm text-amber-100 bg-black/30 p-3 rounded-xl space-y-1"></div>
+        <div id="pz-pick" class="text-center text-xl font-extrabold text-amber-300" style="min-height:32px"></div>
+        <div class="flex flex-wrap gap-2 justify-center">${opts.map((o, i) => `<button data-i="${i}" class="pz-opt px-4 py-3 rounded-xl bg-white/10 border border-amber-300/40 text-white text-base font-extrabold">${o}</button>`).join('')}</div>
+        <button id="pz-reset" class="w-full py-2 rounded-xl bg-white/10 border border-white/25 text-white text-xs font-bold">↺ 처음부터 다시 누르기</button>`);
+      const show = () => { document.getElementById('pz-pick').textContent = P.key.map((_, i) => pick[i] || '○').join('  '); };
+      renderPuzzleClues(); show();
+      document.getElementById('pz-reset').onclick = () => { pick = []; show(); };
+      document.querySelectorAll('.pz-opt').forEach(b => b.onclick = () => {
+        const v = opts[+b.dataset.i]; pick.push(v); sfx.note(P.tone ? P.tone[v] : 440 + pick.length * 60, .3); show();
+        if (pick.length < P.key.length) return;
+        const R = myRoom(); if (!R || R.status !== 'play' || R.solved) return;
+        if (pick.every((x, i) => x === P.key[i])) { R.solved = true; pushRoom(R); }
+        else { pick = []; setTimeout(show, 500); R.end -= 15000; pushRoom(R); sfx.err(); showToast('순서가 달라요! -15초', '⏱️'); }
+      });
+    }
+    window.addEventListener('pagehide', () => netSend({ k: 'bye' }));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) sendMe(true); });
+
+    window.onload = () => {
+      document.getElementById('inp-lobby').value = (new URLSearchParams(location.search).get('lobby') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+      renderCustomUI();
+      initPreview();
+      animate();
+    };
+  
+  </script>
+</body>
+</html>

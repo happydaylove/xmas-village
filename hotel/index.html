@@ -83,6 +83,8 @@
     #btn-crouch.on { background: #b8860b; color: #fff; }
     #intro-text { max-width: 86vw; }
     @media (max-height: 520px) { #puzzle-modal > div { max-width: 640px !important; width: 78vw !important; padding: 10px 16px !important; } .pz-opt, .pz-w { padding: 8px 13px !important; } }
+  
+    #btn-hint.fresh { background: #d99a1c !important; color: #1d1206 !important; }
   </style>
 </head>
 <body>
@@ -919,7 +921,7 @@
     function updateTimerUI() {
       const m = String(Math.floor(state.timeLeft / 60)).padStart(2, '0');
       const s = String(state.timeLeft % 60).padStart(2, '0');
-      document.getElementById('hud-timer').textContent = `${m}:${s}`;
+      document.getElementById('hud-timer').textContent = `${m}:${s}`; hintTick();
     }
 
     // ===== 6. 로비 / 방 / 초대 모달 =====
@@ -1208,8 +1210,11 @@
     document.getElementById('btn-close-pz').onclick = closePuzzleModal;
     document.getElementById('btn-interact').onclick = handleInteract;
     document.getElementById('btn-flashlight').onclick = toggleFlashlight;
-    let hintNo = 0;
-    document.getElementById('btn-hint').onclick = () => { const R = myRoom(); if (!state.activeStage || !R) return; const L = state.activeStage.id > 9 ? [deepNext(), ...MAN.D.tips] : state.activeStage.id === 9 ? [manNext(), '쪽지는 사람마다 달라요. 💬 채팅으로 서로 알려 주세요!', '낮은 구멍은 웅크려야 들어가요. 1층 온실 구석에도 뭔가 숨어 있어요…'] : [nextStep(), !R.solved && state.activeStage.id === 3 ? state.activeStage.hint : '쪽지 내용은 사람마다 달라요. 💬 채팅으로 서로 알려 주세요!', R.x & 4 ? '보물 상자는 이미 열었어요. 이제 탈출만!' : '보너스: 🔦 손전등을 켜고 옆벽·뒷벽 가까이 가면 비밀 숫자가 보여요 → 보물 상자 +60초']; showToast(L[hintNo++ % 3], '💡'); };
+    let hintSeen = '';
+    const hintClock = () => { const R = myRoom(), st = state.activeStage; if (!R || !st || !R.t0) return null; const gap = st.id >= 9 ? 180 : 60, t = Math.max(0, Math.floor((Date.now() - R.t0) / 1000)), n = Math.floor(t / gap), left = gap - t % gap; return { n, left, key: R.game + ':' + n, mmss: Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') }; };
+    function hintTick() { const h = hintClock(); if (!h) return; const b = document.getElementById('btn-hint'), fresh = h.n > 0 && hintSeen !== h.key; b.textContent = fresh ? '💡 새 힌트!' : '💡 ' + h.mmss; b.classList.toggle('fresh', fresh); }
+    document.getElementById('btn-hint').onclick = () => { const h = hintClock(); if (!h) return; const wait = h.left >= 60 ? `${Math.floor(h.left / 60)}분 ${h.left % 60}초` : `${h.left}초`; if (!h.n) return showToast(`첫 힌트는 ${wait} 뒤에 열려요. 그동안 친구와 찾아보세요!`, '⏳');
+      const R = myRoom(); const L = state.activeStage.id > 9 ? [deepNext(), ...MAN.D.tips] : state.activeStage.id === 9 ? [manNext(), '쪽지는 사람마다 달라요. 💬 채팅으로 서로 알려 주세요!', '낮은 구멍은 웅크려야 들어가요. 1층 온실 구석에도 뭔가 숨어 있어요…'] : [nextStep(), !R.solved && state.activeStage.id === 3 ? state.activeStage.hint : '쪽지 내용은 사람마다 달라요. 💬 채팅으로 서로 알려 주세요!', R.x & 4 ? '보물 상자는 이미 열었어요. 이제 탈출만!' : '보너스: 🔦 손전등을 켜고 옆벽·뒷벽 가까이 가면 비밀 숫자가 보여요 → 보물 상자 +60초']; L.push(L.shift()); hintSeen = h.key; hintTick(); showToast(`${L[(h.n - 1) % L.length]} (다음 힌트 ${wait} 뒤)`, '💡'); const el = document.getElementById('toast'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.add('hidden'), 6000); };
     document.getElementById('btn-exit-lobby').onclick = enterLobby;
     document.getElementById('btn-res-lobby').onclick = () => {
       document.getElementById('result-modal').classList.add('hidden');
@@ -1384,7 +1389,7 @@
     }
     function swing(mesh, amt) { const u = mesh.userData; u.leftArmPivot.rotation.x = amt; u.rightArmPivot.rotation.x = -amt; u.leftLegPivot.rotation.x = -amt; u.rightLegPivot.rotation.x = amt; }
     function netTick() { // 화면 그릴 때마다: 친구들 부드럽게 움직이기
-      const now = performance.now(), here = myPlace(); frameTick(now); extrasTick(now); if (playerMesh) crouchPose(playerMesh, crouch, playerPos.y); manTick(now); if (MAN.on && now - (net.uiAt || 0) > 1000) { net.uiAt = now; updateNetUI(); }
+      const now = performance.now(), here = myPlace(); spookPre(); frameTick(now); extrasTick(now); if (playerMesh) crouchPose(playerMesh, crouch, playerPos.y); manTick(now); spookTick(now); if (MAN.on && now - (net.uiAt || 0) > 1000) { net.uiAt = now; updateNetUI(); }
       for (const [id, f] of peers) {
         if (now - f.seen > 9000) { dropPeer(id); continue; }
         if (!f.mesh) continue;
@@ -2323,6 +2328,49 @@
       tick(now, I, R) { I.lev.rotation.x = ez('BRIDGE', 500) * 1.8; I.dna.rotation.y = now / 900; const c = hv('CORE'), e = hv('CELL'), f = hv('FUEL'); I.glow.material.color.setHex(c ? 0x5affc8 : 0xff5a3a); I.glow.material.opacity = .6 + Math.sin(now / (c ? 700 : 180)) * .18; if (I.e1 !== e) { I.e1 = e; I.cell.forEach(m => m.material.color.setHex(e ? 0x7dffea : 0x2a2440)); } I.safe.visible = !hv('PLATE'); I.hatch.material.color.setHex(f ? 0x34d399 : 0xff5a4a); if (f && !I.cut) { I.cut = true; if (R.by === MY_ID && R.end > Date.now() + 180000) { R.end = Date.now() + 180000; pushRoom(R); } } if (f) mainDirLight.intensity = .35 + Math.abs(Math.sin(now / 300)) * .35; }
     };
     $c('btn-notes').onclick = () => { if (!MAN.on || state.mode !== 'play') return; const D = MAN.D, n = MAN.id === 9 ? 11 : D.nc; openPuzzleModal('📒 모은 쪽지', '<div class="text-sm text-amber-100 bg-black/30 p-3 rounded-xl space-y-1 text-left" style="max-height:60vh;overflow-y:auto"><div id="note-all"></div></div>'); const L = []; for (let i = 0; i < n; i++) if (has(1 << i)) L.push(isMine(i) ? `📜 ${P10().clue[i]}` : `🙈 ${D && MAN.id > 9 ? P10().clue[i].split(']')[0] + '] ' : ''}«${ownerOf(i).name}»만 볼 수 있어요`); $c('note-all').replaceChildren(...(L.length ? L : ['아직 찾은 쪽지가 없어요. 🔍 표시를 살펴봐요!']).map(t => { const d = document.createElement('div'); d.textContent = t; d.style.marginBottom = '4px'; return d; })); };
+
+    // ===== 무서운 방: 조명 깜빡임 + 이상한 소리 (방 시작 시각 기준 → 친구 모두 같은 때 · 새 신호를 보내지 않음) =====
+    const SPOOK = { 2: ['box', 'steps', 'knock', 'wind', 'creak'], 4: ['box', 'giggle', 'creak', 'steps', 'whisper', 'knock'], 9: ['thunder', 'creak', 'knock', 'steps', 'moan', 'whisper', 'box'], 10: ['horn', 'creak', 'chain', 'moan', 'drip', 'wind', 'knock'], 11: ['wind', 'moan', 'stone', 'whisper', 'steps', 'heart'], 12: ['glitch', 'clang', 'hum', 'steps', 'glitch2', 'heart'] };
+    const spk = { key: '', plan: null, done: -1, at: 0, a: 0, d: 0, sa: -1, sd: -1, buf: null, count: 0, last: '', v: 1 };
+    const LOUD = { creak: 3, wind: 5, whisper: 3, box: 1.6, giggle: 1.8, thunder: 2.5, horn: 1.8, chain: 4, glitch: 5, glitch2: 2.2, hum: 2.8, moan: 1.5 };
+    const SGAP = 34, FLK = [[0, .3], [130, 1], [430, .45], [620, 1], [1000, .18], [1650, .5], [1800, 1]]; // 2초에 3번만 어두워짐
+    const flkAt = ms => { let v = 1; for (const [t, x] of FLK) if (ms >= t) v = x; return ms > 2000 ? 1 : v; };
+    function spkNode(pan) { const c = getAudio(), g = c.createGain(); let o = g; if (c.createStereoPanner) { o = c.createStereoPanner(); o.pan.value = pan; g.connect(o); } o.connect(c.destination); return [c, g]; }
+    const S_ = { // 소리 조각: 미끄러지는 음 / 바람 같은 잡음
+      sl(pan, type, f0, f1, dur, vol, at = 0, vib = 0) { const [c, g] = spkNode(pan), o = c.createOscillator(), t = c.currentTime + at; o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); if (vib) { const l = c.createOscillator(), lg = c.createGain(); l.frequency.value = 5.5; lg.gain.value = vib; l.connect(lg); lg.connect(o.frequency); l.start(t); l.stop(t + dur); } g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(vol * spk.v, t + Math.min(.25, dur * .3)); g.gain.exponentialRampToValueAtTime(.0001, t + dur); o.connect(g); o.start(t); o.stop(t + dur + .02); },
+      ns(pan, f0, f1, q, dur, vol, at = 0) { const [c, g] = spkNode(pan), t = c.currentTime + at; if (!spk.buf) { spk.buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate); const d = spk.buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } const s = c.createBufferSource(), b = c.createBiquadFilter(); s.buffer = spk.buf; s.loop = true; b.type = 'bandpass'; b.Q.value = q; b.frequency.setValueAtTime(f0, t); b.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(vol * spk.v, t + Math.min(.5, dur * .35)); g.gain.exponentialRampToValueAtTime(.0001, t + dur); s.connect(b); b.connect(g); s.start(t); s.stop(t + dur + .02); }
+    };
+    const SND = {
+      creak: p => { S_.sl(p, 'sawtooth', 210, 340, .7, .05); S_.sl(p, 'sawtooth', 330, 190, .9, .05, .75); },
+      knock: p => { for (let i = 0; i < 3; i++) { S_.sl(p, 'triangle', 190, 90, .16, .4, i * .42); S_.ns(p, 420, 200, 1.5, .1, .35, i * .42); } },
+      steps: p => { for (let i = 0; i < 6; i++) { const v = .1 + i * .05; S_.sl(p * (1 - i / 6), 'triangle', 170, 95, .14, v, i * .62); S_.ns(p * (1 - i / 6), 300, 180, 1, .1, v, i * .62); } },
+      wind: p => { S_.ns(p, 300, 900, 5, 2, .5); S_.ns(-p, 850, 260, 5, 2.4, .5, 1.5); },
+      whisper: p => { for (let i = 0; i < 7; i++) S_.ns(p * (i % 2 ? 1 : .5), 1800 + (i * 733 % 1500), 2400 + (i * 419 % 900), 3, .2 + (i % 3) * .07, .2, i * .24); },
+      moan: p => { S_.sl(p, 'triangle', 220, 330, 1.4, .14, 0, 7); S_.sl(p, 'triangle', 330, 165, 2, .14, 1.2, 9); },
+      box: p => [659, 622, 659, 494, 587, 523, 440].forEach((f, i) => S_.sl(p, 'sine', f * 1.5, f * 1.485, .7, .11, i * .3 + i * i * .02)),
+      giggle: p => [620, 740, 660, 790, 700, 830].forEach((f, i) => S_.sl(p, 'triangle', f, f * 1.25, .13, .1, i * .16)),
+      thunder: p => { S_.ns(p, 900, 120, .6, .5, .6); S_.ns(-p, 260, 90, .7, 3, .9, .25); },
+      horn: p => { S_.sl(p, 'sawtooth', 147, 143, 2.4, .08); S_.sl(p, 'sawtooth', 220, 215, 2.4, .05); },
+      chain: p => { for (let i = 0; i < 8; i++) S_.sl(p, 'square', 1500 + (i * 577 % 900), 1200 + (i * 331 % 500), .07, .04, i * .13 + (i % 3) * .05); },
+      drip: p => [0, .9, 1.5].forEach((t, i) => S_.sl(p, 'sine', 900 + i * 120, 1500 + i * 90, .12, .2, t)),
+      stone: p => { S_.ns(p, 220, 380, 1.2, 2.2, .8); S_.sl(p, 'triangle', 170, 85, .3, .35, 2.1); },
+      heart: p => { for (let i = 0; i < 4; i++) { S_.sl(0, 'triangle', 150, 90, .16, .4, i * .85); S_.sl(0, 'triangle', 130, 80, .2, .3, i * .85 + .24); } },
+      glitch: p => { for (let i = 0; i < 9; i++) S_.sl(p, 'square', 300 + (i * 911 % 1700), 250 + (i * 577 % 1200), .06, .035, i * .1 + (i % 4) * .04); },
+      glitch2: p => { S_.sl(p, 'square', 880, 70, 1.3, .05); S_.ns(p, 3000, 1000, 2, .5, .15, 1.3); },
+      clang: p => { [311, 467, 741].forEach(f => S_.sl(p, 'triangle', f, f * .98, 1.8, .1)); S_.ns(p, 1200, 400, 1, .15, .4); },
+      hum: p => { S_.sl(p, 'sawtooth', 190, 80, 2, .07); S_.sl(p, 'sawtooth', 80, 200, 1.4, .07, 2.1); }
+    };
+    function spookSound(n, pan) { spk.last = n; spk.count++; if (mute || document.hidden || !audioCtx || audioCtx.state !== 'running') return; try { spk.v = LOUD[n] || 1; SND[n](pan); } catch (e) {} }
+    function spookPlan(id, game, slot) { const L = SPOOK[id], r = rng(game * 17 + slot * 101 + id), s = rng(game * 7 + id)(), a = r(), b = r(), c = r(); return { at: slot * SGAP + 6 + a * 20, snd: L[(Math.floor(s * L.length) + slot) % L.length], dark: b < .72, pan: c * 1.6 - .8 }; }
+    function spookPre() { if (ambientLight.intensity === spk.sa) ambientLight.intensity = spk.a; if (mainDirLight.intensity === spk.sd) mainDirLight.intensity = spk.d; spk.sa = spk.sd = -1; } // 깜빡임이 원래 밝기를 바꾸지 않게 되돌림
+    function spookTick(now) {
+      const st = state.activeStage, R = state.mode === 'play' && st && SPOOK[st.id] ? myRoom() : null; if (!R || R.status !== 'play' || !R.t0) { spk.at = 0; return; }
+      const t = (Date.now() - R.t0) / 1000, slot = Math.floor(t / SGAP), key = st.id + ':' + R.game + ':' + slot;
+      if (spk.key !== key) { spk.key = key; spk.plan = spookPlan(st.id, R.game, slot); spk.done = t > spk.plan.at + 2 ? 1 : 0; }
+      if (!spk.done && t >= spk.plan.at) { spk.done = 1; if (spk.plan.dark) spk.at = now; spookSound(spk.plan.snd, spk.plan.pan); }
+      const k = spk.at ? flkAt(now - spk.at) : 1; if (k === 1) { if (now - spk.at > 2000) spk.at = 0; return; }
+      spk.a = ambientLight.intensity; spk.d = mainDirLight.intensity; ambientLight.intensity = spk.sa = spk.a * k; mainDirLight.intensity = spk.sd = spk.d * k; if (MAN.on) MAN.lamp.intensity *= k;
+    }
 
     if (TOUCH) document.querySelectorAll('button').forEach(b => { if (/\([EF]\)/.test(b.textContent)) b.textContent = b.textContent.replace(/\s*\([EF]\)/, '').trim(); });
     window.onload = () => {
